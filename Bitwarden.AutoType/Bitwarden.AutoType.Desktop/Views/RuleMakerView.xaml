@@ -1,0 +1,192 @@
+<UserControl x:Class="Bitwarden.AutoType.Desktop.Views.RuleMakerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:local="clr-namespace:Bitwarden.AutoType.Desktop"
+             xmlns:views="clr-namespace:Bitwarden.AutoType.Desktop.Views"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance local:RuleMakerViewModel}">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Bitwarden.AutoType.Desktop;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Code" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="MaxHeight" Value="92" />
+                <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+                <Setter Property="SpellCheck.IsEnabled" Value="False" />
+            </Style>
+            <DataTemplate x:Key="Part" DataType="{x:Type local:RulePart}">
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="90" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Label}" Style="{StaticResource Text}" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1" Text="{Binding Pattern, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Code}" AutomationProperties.Name="{Binding Label}" />
+                    <TextBlock x:Name="Any" Grid.Column="1" Text="any" Style="{StaticResource Text.Soft}" FontFamily="{StaticResource Font.Mono}" FontSize="13" Margin="11,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed" />
+                    <Border x:Name="Wrong" Grid.Column="1" BorderThickness="1.5" CornerRadius="5" BorderBrush="{DynamicResource Brush.Red}" IsHitTestVisible="False" Visibility="Collapsed" />
+                    <Button Grid.Column="2" Style="{StaticResource Button.Icon}" BorderBrush="{DynamicResource Brush.Line}" Margin="8,0,0,0" VerticalAlignment="Center"
+                            Command="{Binding DataContext.TakeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="Take it from the window you picked" AutomationProperties.Name="Take it from the window you picked">
+                        <views:Icon Kind="Target" Size="15" />
+                    </Button>
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Pattern}" Value="">
+                        <Setter TargetName="Any" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Problem, Converter={StaticResource ShownWhen}}" Value="Visible">
+                        <Setter TargetName="Wrong" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+            <Style x:Key="Link" TargetType="ButtonBase">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ButtonBase">
+                            <Border Background="Transparent" Padding="0,4">
+                                <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Foreground="{DynamicResource Brush.Text}">
+        <StackPanel>
+            <TextBlock Text="{Binding Introduction}" Style="{StaticResource Text.Soft}" Margin="0,0,0,12" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="20" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="1. Pick the window" Style="{StaticResource Text.Strong}" Margin="0,0,0,10" />
+                    <Border x:Name="Finder" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,14" Cursor="Cross"
+                            MouseLeftButtonDown="Finder_Down" MouseMove="Finder_Move" MouseLeftButtonUp="Finder_Up" LostMouseCapture="Finder_Lost">
+                        <DockPanel>
+                            <Border Width="36" Height="36" CornerRadius="9" Margin="0,0,14,0" Background="{DynamicResource Brush.AccentSoft}">
+                                <views:Icon Kind="Target" Size="22" Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Grid VerticalAlignment="Center" MinHeight="36">
+                                <TextBlock Text="Drag this target onto a sign-in window." VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Shown}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <StackPanel Visibility="{Binding Shown, Converter={StaticResource ShownWhen}}">
+                                    <TextBlock Text="{Binding Shown.Title, TargetNullValue=''}" Style="{StaticResource Text.Strong}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Shown.Title}" />
+                                    <TextBlock Style="{StaticResource Text.Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"><Run Text="Program" /> <Run Text="{Binding Shown.Program, Mode=OneWay}" /><Run Text=", class" /> <Run Text="{Binding Shown.Class, Mode=OneWay}" /></TextBlock>
+                                </StackPanel>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                    <TextBlock Text="The rule fits when" Style="{StaticResource Text.Strong}" Margin="0,0,0,10" />
+                    <ItemsControl ItemsSource="{Binding Includes, Mode=OneTime}" ItemTemplate="{StaticResource Part}" Focusable="False" />
+                    <ToggleButton Style="{StaticResource Link}" IsChecked="{Binding ShowsExceptions}">
+                        <StackPanel Orientation="Horizontal">
+                            <views:Icon Kind="Down" Size="15" Margin="0,3,8,0" VerticalAlignment="Top" />
+                            <TextBlock Text="Except when (title, program or class)" LineHeight="20" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ItemsControl ItemsSource="{Binding Excludes, Mode=OneTime}" ItemTemplate="{StaticResource Part}" Focusable="False" Margin="0,8,0,0" Visibility="{Binding ShowsExceptions, Converter={StaticResource ShownWhen}}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="2. What to type" Style="{StaticResource Text.Strong}" Margin="0,0,0,10" />
+                    <TextBox x:Name="Sequence" Text="{Binding Sequence, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Code}" AutomationProperties.Name="What to type" />
+                    <ItemsControl ItemsSource="{x:Static local:RuleMakerViewModel.Words}" Focusable="False" Margin="0,8,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:SequenceWord}">
+                                <Button Content="{Binding Name}" Tag="{Binding Text}" ToolTip="{Binding Text}" Click="Word_Click" MinHeight="28" Padding="10,3" Margin="0,2,6,4" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Content="All words and keys" Style="{StaticResource Link}" Command="{Binding OpenHelpCommand}" Margin="0,0,0,8" />
+                    <TextBlock Text="3. Paste into your vault" Style="{StaticResource Text.Strong}" />
+                    <TextBlock Text="{Binding PasteText}" Style="{StaticResource Text.Small}" Margin="0,2,0,8" />
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Command="{Binding CopyNameCommand}" Width="126" Padding="8,4" Margin="8,0,0,0" AutomationProperties.Name="Copy name">
+                            <StackPanel Orientation="Horizontal">
+                                <views:Icon Kind="Copy" Size="15" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock>
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="Copy name" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding WasNameCopied}" Value="True">
+                                                    <Setter Property="Text" Value="Copied" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </Button>
+                        <TextBox Text="{x:Static local:RuleMakerViewModel.FieldName}" IsReadOnly="True" Style="{StaticResource Code}" AutomationProperties.Name="Name of the field" />
+                    </DockPanel>
+                    <TextBox Text="{Binding Value, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource Code}" MinHeight="66" VerticalContentAlignment="Top" Margin="0,10,0,8" AutomationProperties.Name="Value of the field" />
+                    <Button Command="{Binding CopyValueCommand}" IsEnabled="{Binding CanCopy}" Width="126" HorizontalAlignment="Right" AutomationProperties.Name="Copy value">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                <Setter Property="Padding" Value="8,4" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.OnAccent}" />
+                                        <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
+                                        <Setter Property="BorderThickness" Value="0" />
+                                        <Setter Property="Padding" Value="9,5" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <views:Icon Kind="Copy" Size="15" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <TextBlock>
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="Copy value" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding WasValueCopied}" Value="True">
+                                                <Setter Property="Text" Value="Copied" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <DockPanel Margin="0,12,0,0">
+                <Button DockPanel.Dock="Right" Content="Add the program" Style="{StaticResource Button.Main}" Command="{Binding AddProgramCommand}" Margin="8,0,0,0" Visibility="{Binding Advice.OffersProgram, Converter={StaticResource ShownWhen}}" />
+                <ContentControl Content="{Binding Advice}" ContentTemplate="{StaticResource Template.Advice}" Focusable="False" />
+            </DockPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

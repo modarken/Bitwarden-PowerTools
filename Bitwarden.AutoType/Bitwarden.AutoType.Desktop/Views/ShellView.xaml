@@ -19,6 +19,9 @@
             <DataTemplate DataType="{x:Type local:LoginsViewModel}">
                 <views:LoginsPage />
             </DataTemplate>
+            <DataTemplate DataType="{x:Type local:RulesViewModel}">
+                <views:RulesPage />
+            </DataTemplate>
 
             <Style x:Key="Caption" TargetType="Button">
                 <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
