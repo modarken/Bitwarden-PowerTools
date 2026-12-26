@@ -347,6 +347,7 @@ Install .NET 11.0 SDK:
 ### Release Checklist
 
 - [ ] Code builds successfully (`dotnet build`)
+- [ ] All tests pass (`dotnet test`); the local release build stops when one fails
 - [ ] Local release build works (`.\scripts\Build-Release.ps1 -Version "1.3.3" -Install`)
 - [ ] Test installer on clean machine (optional but recommended)
 - [ ] Confirm version has not been used before as a release tag or installed update-test build

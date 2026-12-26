@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     This script:
-    1. Publishes the application in Release mode
-    2. Packages it with Velopack
+    1. Builds the application in Release mode and runs the tests
+    2. Publishes it and packages it with Velopack
     3. Optionally generates delta packages if previous releases exist
     
 .PARAMETER Version
@@ -169,6 +169,12 @@ Write-Host ""
 Write-Host "Building Release configuration..." -ForegroundColor Gray
 dotnet build --configuration Release --no-restore
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+
+# Test
+Write-Host ""
+Write-Host "Running the tests..." -ForegroundColor Gray
+dotnet test --configuration Release --no-build
+if ($LASTEXITCODE -ne 0) { throw "Tests failed" }
 
 # Publish
 Write-Host ""
