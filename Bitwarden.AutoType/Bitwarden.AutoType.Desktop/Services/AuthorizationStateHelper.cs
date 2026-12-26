@@ -168,7 +168,8 @@ public static class AuthorizationStateHelper
 
         configuration.authorization_invalidated = false;
         configuration.authorization_invalidated_reason = null;
-        ClearKdfMetadata(configuration);
+
+        // The key setting stays. It is no secret, and without it a server could ask for a weaker one unnoticed.
     }
 
     /// <summary>Removes everything that belongs to one account on one server, the API key too.</summary>

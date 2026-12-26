@@ -38,7 +38,7 @@ void Test1()
     var masterKey = BitwardenCrypto.DeriveMasterKey(masterPassword, userName, iterations);
     var masterKeyBase64 = Convert.ToBase64String(masterKey);
     var masterPasswordHash1 = BitwardenCrypto.DeriveMasterPasswordHash(masterPassword, userName, iterations);
-    var masterPasswordHash2 = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, Encoding.ASCII.GetBytes(masterPassword));
+    var masterPasswordHash2 = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, masterPassword);
 
     var stretchedmasterkey = BitwardenCrypto.StretchKey(masterKey);
     var stretchedmasterkeyBase64 = Convert.ToBase64String(stretchedmasterkey);
@@ -111,7 +111,7 @@ TokenResponse TestViaPasswordAndTOTP(BitwardenClientConfiguration bitwardenClien
     var masterPassword = GetPassword().ToUnsecureString();
     var masterKey = BitwardenCrypto.DeriveMasterKey(masterPassword, email, preLogin.KdfIterations);
     var masterKeyBase64 = Convert.ToBase64String(masterKey);
-    var masterPasswordHash = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, Encoding.ASCII.GetBytes(masterPassword));
+    var masterPasswordHash = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, masterPassword);
 
     // Three methods to get an access token
     // var accessToken = BitwardenProtocol.PostAccessTokenFromAPIKey(baseAddesss, clientID, clientSecret, deviceName, deviceIdentifier).GetAwaiter().GetResult();

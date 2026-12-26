@@ -57,7 +57,7 @@ public sealed class BitwardenKeystrokeSequence(
                 new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.Delete },
             ],
             SequencePart.NextPress => [],
-            SequencePart.Unknown unknown => throw new SequenceException($"the rule has {unknown.Token}, which AutoType does not know"),
+            { Problem: { } problem } => throw new SequenceException(problem),
             _ => throw new InvalidOperationException(),
         };
     }

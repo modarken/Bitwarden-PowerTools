@@ -109,7 +109,7 @@ public class AuthorizationStateHelperTests
         Assert.Null(configuration.authorization_method);
         Assert.False(configuration.authorization_invalidated);
         Assert.Null(configuration.authorization_invalidated_reason);
-        Assert.False(configuration.HasStoredKdfMetadata());
+        Assert.Equal(600000, configuration.last_known_kdf_iterations);
     }
 
     [Fact]

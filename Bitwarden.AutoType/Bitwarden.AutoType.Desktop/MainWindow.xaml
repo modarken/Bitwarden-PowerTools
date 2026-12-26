@@ -110,7 +110,19 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="2" Margin="5" Text="{Binding VaultNotice}" TextWrapping="Wrap">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding VaultNotice}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                     <TextBox x:Name="SearchTextBox" Grid.Row="0" Margin="5" Text="{Binding FilterSearchText, Mode=OneWayToSource, UpdateSourceTrigger=PropertyChanged}"/>
                     <ListBox x:Name="CipherListBox" Grid.Row="1" Margin="5"
                              ItemsSource="{Binding FilteredCiphers}"

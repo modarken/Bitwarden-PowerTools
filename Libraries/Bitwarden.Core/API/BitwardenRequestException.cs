@@ -21,6 +21,7 @@ public enum BitwardenFailureKind
     SecureConnectionFailed,
     CertificateNotTrusted,
     CertificateNoLongerTrusted,
+    CertificateExpired,
     ServerUnavailable,
     TooManyRequests,
     UnexpectedResponse,
@@ -113,11 +114,11 @@ public sealed class BitwardenRequestException : Exception
                 return new BitwardenRequestException(BitwardenFailureKind.RedirectedToAnotherAddress, redirectHost: redirect.Host);
             }
 
-            if (inner is CertificateNotTrustedException { Certificate: var certificate })
+            if (inner is CertificateNotTrustedException { Certificate: var certificate, IsRefused: var isRefused })
             {
-                return certificate is null
-                    ? new BitwardenRequestException(BitwardenFailureKind.CertificateNoLongerTrusted)
-                    : new BitwardenRequestException(BitwardenFailureKind.CertificateNotTrusted, question: new CertificateQuestion(certificate));
+                return !isRefused ? new BitwardenRequestException(BitwardenFailureKind.CertificateNotTrusted, question: new CertificateQuestion(certificate))
+                    : certificate.NotAfter < DateTimeOffset.UtcNow ? new BitwardenRequestException(BitwardenFailureKind.CertificateExpired)
+                    : new BitwardenRequestException(BitwardenFailureKind.CertificateNoLongerTrusted);
             }
         }
 

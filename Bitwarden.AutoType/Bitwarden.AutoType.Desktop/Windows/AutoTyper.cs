@@ -115,7 +115,8 @@ public sealed class AutoTyper(ITypingDesktop desktop)
         }
 
         // Not before the user let go of the keys, because one of them can be Caps Lock. A rule that presses it wants its effect.
-        var isCapsLockOn = !items.Any(item => item.VirtualKey == (byte)VirtualKeys.CapsLock) && desktop.IsCapsLockOn();
+        var rulePressesCapsLock = items.Any(item => item.VirtualKey == (byte)VirtualKeys.CapsLock);
+        var isCapsLockOn = !rulePressesCapsLock && desktop.IsCapsLockOn();
         if (!TryChooseKeys(items, target, isCapsLockOn))
         {
             return new TypingResult(TypingEnd.NoKeyForCharacter, HasTyped: false);
@@ -140,6 +141,12 @@ public sealed class AutoTyper(ITypingDesktop desktop)
                 else
                 {
                     await TypeAsync(keys, items[i], isLast, keystrokes.Configuration).ConfigureAwait(false);
+                }
+
+                // A short press in a long pause can be missed, and it would turn round every letter after it.
+                if (items[i].Delay is not null && !rulePressesCapsLock && desktop.IsCapsLockOn() != isCapsLockOn)
+                {
+                    throw new StopException(TypingEnd.UserInput);
                 }
             }
 

@@ -6,7 +6,7 @@ The rules are in `Libraries/Bitwarden.Core/API/ServerConnection.cs`. Every reque
 |---|---|
 | `https`, Windows trusts the certificate | Nobody is asked |
 | `https`, Windows does not trust it and never did for this host and port | The handshake ends before a request is sent. Settings show the certificate and ask |
-| `https`, Windows does not trust it but trusted this host and port before | The handshake ends, nobody is asked, and the app tries again later. **Clear Stored Authorization** forgets this, and the next sign-in asks |
+| `https`, Windows does not trust it but trusted this host and port before | The handshake ends, nobody is asked, and the app tries again later. After **Clear Stored Authorization** the next sign-in asks |
 | The certificate that the user accepted for this host and port | Used |
 | Another certificate on that host and port that Windows does not trust | Asks again and says that it changed |
 | `http` to `127.0.0.1`, `::1` or `localhost` | Used without a question |
@@ -25,6 +25,7 @@ In `%LocalAppData%\Bitwarden-PowerTools\client.settings.json`:
 | `trusted_certificate_server` | Host and port of the accepted certificate |
 | `trusted_certificate_sha256` | Its SHA-256 fingerprint |
 | `windows_trusted_server` | Host and port whose certificate Windows trusted |
+| `asks_about_certificate_again` | The stored authorization was cleared since then, so another certificate is asked about |
 | `confirmed_http_server` | Host and port that may be used over `http` |
 | `authorization_address` | The server address that the stored sign-in belongs to |
 
@@ -33,5 +34,5 @@ In `%LocalAppData%\Bitwarden-PowerTools\client.settings.json`:
 ## Key setting
 
 - Below 5,000 PBKDF2 iterations nothing derived from the master password is sent (`KeyDerivationLimits`).
-- If the number goes down for the same account, the app stops and asks.
+- If the number goes down for the same account, the app stops and asks. **Clear Stored Authorization** keeps the known number.
 - No answer from a server removes the stored sign-in. A change of the account settings or **Clear Stored Authorization** does, together with the API key.

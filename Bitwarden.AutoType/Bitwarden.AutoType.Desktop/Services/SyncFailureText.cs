@@ -19,9 +19,12 @@ public static class SyncFailureText
     /// <summary>What it may mean and what the user can do, for the settings page. Null when the reason says it all.</summary>
     public static string? GetAdvice(BitwardenFailureKind? kind)
     {
-        return kind == BitwardenFailureKind.CertificateNoLongerTrusted
-            ? "You may be in a network that asks for a sign-in first, as in a hotel, or somebody pretends to be your server. If you put another certificate on the server yourself, choose Clear Stored Authorization and authorize this device again. AutoType then shows you the new certificate and asks."
-            : null;
+        return kind switch
+        {
+            BitwardenFailureKind.CertificateNoLongerTrusted => "You may be in a network that asks for a sign-in first, as in a hotel, or somebody pretends to be your server. If you put another certificate on the server yourself, choose Clear Stored Authorization and authorize this device again. Have your master password, and your API key if you use one, at hand. AutoType then shows you the new certificate and asks.",
+            BitwardenFailureKind.CertificateExpired => "Renew it on the server, and check the clock of this PC.",
+            _ => null,
+        };
     }
 
     public static string Describe(BitwardenFailureKind kind, HttpStatusCode? statusCode = null)
@@ -32,6 +35,7 @@ public static class SyncFailureText
             BitwardenFailureKind.SecureConnectionFailed => "A secure connection to the server could not be made, so check its certificate.",
             BitwardenFailureKind.CertificateNotTrusted => "Windows does not trust the certificate of the server, so AutoType sends nothing until you answer the question in Settings.",
             BitwardenFailureKind.CertificateNoLongerTrusted => "Windows trusted the certificate of your server before, but not the one that it shows now, so AutoType sends nothing and tries again.",
+            BitwardenFailureKind.CertificateExpired => "The certificate of your server has expired, so AutoType sends nothing and tries again.",
             BitwardenFailureKind.ServerUnavailable => "The server has a problem at the moment.",
             BitwardenFailureKind.TooManyRequests => "The server asked AutoType to wait before it tries again.",
             BitwardenFailureKind.RedirectedToAnotherAddress => "The server points to another address, which AutoType does not follow.",

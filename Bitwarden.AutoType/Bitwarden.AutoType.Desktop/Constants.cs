@@ -85,7 +85,7 @@ internal static class Constants
         {CONTROL:Down}a{CONTROL:Up} - Control and A together.
 
         Delay:
-        {4000} or {DELAY=4000} - 4000ms delay
+        {DELAY=4000} or {4000} - 4000ms delay, from 0 to 5 only as {DELAY=5}
 
         Virtual Key Codes:
         {VK54} - Virtual key code 54, which is the number 6 key

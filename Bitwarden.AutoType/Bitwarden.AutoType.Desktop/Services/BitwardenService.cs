@@ -1,8 +1,7 @@
 using System;
-using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Bitwarden.AutoType.Desktop.Helpers;
@@ -23,7 +22,7 @@ public class BitwardenService : WPFBackgroundService
     private readonly Action<BitwardenClientConfiguration> _save;
     private readonly StateController<AutoTypeConfigurationStates> _state;
     private readonly WindowsCertificateCheck _windowsCheck;
-    private readonly List<Action<SyncResponse>> _syncResponseActions;
+    private ImmutableList<Action<SyncResponse>> _syncResponseActions = [];
     private readonly SemaphoreSlim _syncLock = new SemaphoreSlim(1, 1);
     private Session _session = new();
 
@@ -50,7 +49,6 @@ public class BitwardenService : WPFBackgroundService
         _bitwardenClientConfiguration = bitwardenClientConfiguration;
         _save = save;
         _state = state;
-        _syncResponseActions = new List<Action<SyncResponse>>();
         _state.StateChanged += OnConfigurationStateChanged;
 
         if (bitwardenClientConfiguration.old_allow_invalid_certificates == false)
@@ -75,6 +73,10 @@ public class BitwardenService : WPFBackgroundService
     private sealed class Session
     {
         public TokenResponse? AccessToken { get; set; }
+
+        /// <summary>The newest one from the server. It takes the place of the one this sign-in started with.</summary>
+        public string? RefreshToken { get; set; }
+
         public SyncResponse? SyncResponse { get; set; }
         public DateTimeOffset? RevisionDate { get; set; }
     }
@@ -197,8 +199,9 @@ public class BitwardenService : WPFBackgroundService
         var now = _timeProvider.GetUtcNow();
         if (exception is null)
         {
-            Publish(new SyncStatus(SyncState.Connected, LastSuccess: now));
+            // Plan first: whatever a listener does, the next attempt comes at its time.
             Schedule(SyncRetryPolicy.SyncInterval);
+            Publish(new SyncStatus(SyncState.Connected, LastSuccess: now));
             return;
         }
 
@@ -215,6 +218,7 @@ public class BitwardenService : WPFBackgroundService
             failures,
             nextAttempt?.ToString("u") ?? "after a change by the user");
 
+        Schedule(wait);
         Publish(new SyncStatus(
             isLasting ? SyncState.Stopped : SyncState.Retrying,
             failure?.Kind,
@@ -223,7 +227,6 @@ public class BitwardenService : WPFBackgroundService
             _status.LastSuccess,
             failures,
             failure?.Question));
-        Schedule(wait);
     }
 
     /// <summary>Plans the next attempt, or none until something changes.</summary>
@@ -289,10 +292,11 @@ public class BitwardenService : WPFBackgroundService
         if (session.AccessToken is null)
         {
             // A device that was authorized with a password has a refresh token, otherwise it has an API key.
-            var accessToken = !string.IsNullOrEmpty(signIn.RefreshToken)
+            var refreshToken = session.RefreshToken ?? signIn.RefreshToken;
+            var accessToken = !string.IsNullOrEmpty(refreshToken)
                 ? await BitwardenProtocol.PostAccessTokenFromRefreshToken(
                     signIn.Server,
-                    signIn.RefreshToken,
+                    refreshToken,
                     signIn.DeviceName,
                     signIn.DeviceIdentifier)
                     .ConfigureAwait(false)
@@ -310,9 +314,28 @@ public class BitwardenService : WPFBackgroundService
             }
 
             session.AccessToken = accessToken;
+            if (!string.IsNullOrEmpty(refreshToken) && !string.IsNullOrEmpty(accessToken.refresh_token) && accessToken.refresh_token != refreshToken)
+            {
+                KeepRefreshToken(session, refreshToken, accessToken.refresh_token);
+            }
         }
 
         return session.AccessToken.access_token!;
+    }
+
+    /// <summary>The old token ends after some time, so without the new one the device would have to be authorized again.</summary>
+    private void KeepRefreshToken(Session session, string oldToken, string newToken)
+    {
+        session.RefreshToken = newToken;
+        lock (_accountLock)
+        {
+            // The user may have signed in again or out while the server answered.
+            if (ReferenceEquals(session, _session) && _bitwardenClientConfiguration.refresh_token == oldToken)
+            {
+                _bitwardenClientConfiguration.refresh_token = newToken;
+                _save(_bitwardenClientConfiguration);
+            }
+        }
     }
 
     /// <summary>The stored sign-in together with the one server it is for, read once for a whole sync.</summary>
@@ -377,14 +400,24 @@ public class BitwardenService : WPFBackgroundService
         lock (_accountLock)
         {
             var configuration = _bitwardenClientConfiguration;
-            if (connection.Server is { } server
-                && _windowsCheck.HasTrusted(server)
-                && configuration.base_address == connection.Address
-                && configuration.windows_trusted_server != server)
+            if (connection.Server is not { } server
+                || !_windowsCheck.HasTrusted(server)
+                || configuration.base_address != connection.Address
+                || (configuration.RefusesOtherCertificates(server) && configuration.trusted_certificate_server != server))
             {
-                configuration.windows_trusted_server = server;
-                _save(configuration);
+                return;
             }
+
+            configuration.windows_trusted_server = server;
+            configuration.asks_about_certificate_again = false;
+            if (configuration.trusted_certificate_server == server)
+            {
+                // It was accepted when there was nothing better, perhaps in a foreign network.
+                configuration.trusted_certificate_server = null;
+                configuration.trusted_certificate_sha256 = null;
+            }
+
+            _save(configuration);
         }
     }
 
@@ -526,7 +559,15 @@ public class BitwardenService : WPFBackgroundService
 
             foreach (var action in _syncResponseActions)
             {
-                action?.Invoke(syncResponse);
+                try
+                {
+                    action(syncResponse);
+                }
+                catch (Exception e)
+                {
+                    // The vault did arrive, and the others want it too.
+                    _logger.LogError("A receiver of the vault failed: {Reason}", e.GetType().Name);
+                }
             }
         }
     }
@@ -557,7 +598,7 @@ public class BitwardenService : WPFBackgroundService
 
     public void RegisterOnDatabaseUpdated(Action<SyncResponse> onDatabaseUpdated)
     {
-        _syncResponseActions.Add(onDatabaseUpdated);
+        ImmutableInterlocked.Update(ref _syncResponseActions, actions => actions.Add(onDatabaseUpdated));
     }
 
     /// <summary>The rule for every sign-in and sync: not below the limit, and not below what this account had before.</summary>
@@ -655,7 +696,7 @@ public class BitwardenService : WPFBackgroundService
         var preLogin = await GetPreLoginForSignInAsync(server).ConfigureAwait(false);
 
         var masterKey = BitwardenCrypto.DeriveMasterKey(masterPassword, _bitwardenClientConfiguration.email!, preLogin.KdfIterations);
-        var masterPasswordHash = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, Encoding.ASCII.GetBytes(masterPassword));
+        var masterPasswordHash = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, masterPassword);
 
         TokenResponse? tokenResponse;
         if (string.IsNullOrWhiteSpace(twoFactorToken))
@@ -748,7 +789,7 @@ public class BitwardenService : WPFBackgroundService
         return changed;
     }
 
-    /// <summary>The user said yes to this question, and to nothing else.</summary>
+    /// <summary>The user said yes to this question, and to nothing else. A yes that comes too late does nothing.</summary>
     public void Accept(ServerQuestion question)
     {
         lock (_accountLock)
@@ -756,9 +797,11 @@ public class BitwardenService : WPFBackgroundService
             var configuration = _bitwardenClientConfiguration;
             switch (question)
             {
-                case CertificateQuestion { Certificate: var certificate }:
+                case CertificateQuestion { Certificate: var certificate } when !configuration.RefusesOtherCertificates(certificate.Server):
                     configuration.trusted_certificate_server = certificate.Server;
                     configuration.trusted_certificate_sha256 = certificate.Sha256;
+                    configuration.windows_trusted_server = null;
+                    configuration.asks_about_certificate_again = false;
                     break;
                 case PlainHttpQuestion { Server: var server }:
                     configuration.confirmed_http_server = server;
@@ -797,7 +840,7 @@ public class BitwardenService : WPFBackgroundService
             AuthorizationStateHelper.ClearStoredAuthorization(_bitwardenClientConfiguration, clearApiCredentials);
             if (_bitwardenClientConfiguration.windows_trusted_server is { } server)
             {
-                _bitwardenClientConfiguration.windows_trusted_server = null;
+                _bitwardenClientConfiguration.asks_about_certificate_again = true;
                 _windowsCheck.Forget(server);
             }
 
