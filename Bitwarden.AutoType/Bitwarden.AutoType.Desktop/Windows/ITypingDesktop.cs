@@ -15,6 +15,9 @@ public interface ITypingDesktop
 
     bool Exists(TargetWindow window);
 
+    /// <summary>Whether the window belongs to a program with more rights than AutoType, which Windows protects from its keys.</summary>
+    bool NeedsElevation(TargetWindow window);
+
     /// <summary>False when Windows refuses.</summary>
     bool BringToFront(TargetWindow window);
 

@@ -328,7 +328,7 @@ public partial class AutoTypeViewModel : IDisposable
             string windowClassName = WindowsAPI.GetWindowClassName(currentHandle);
 
             // Check if the target window requires elevation
-            if (!IsRunningAsAdmin && ElevationHelper.DoesWindowRequireElevation(currentHandle))
+            if (!IsRunningAsAdmin && _autoTyper.Desktop.NeedsElevation(target))
             {
                 ShowElevationWarning = true;
                 ElevationWarningMessage = $"The window '{windowTitle}' requires administrator privileges to automate.\n\nClick 'Restart as Admin' to enable autotype for protected windows.";

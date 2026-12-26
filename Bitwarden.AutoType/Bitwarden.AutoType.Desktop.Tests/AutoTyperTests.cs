@@ -447,6 +447,8 @@ public class AutoTyperTests
 
         public bool Exists(TargetWindow window) => !(Closed && window == Wanted);
 
+        public bool NeedsElevation(TargetWindow window) => false;
+
         public bool BringToFront(TargetWindow window)
         {
             if (AllowsBringingToFront && ReallyBringsToFront)

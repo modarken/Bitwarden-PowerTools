@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Windows.Native;
 
 namespace Bitwarden.AutoType.Desktop.Windows;
@@ -14,6 +15,8 @@ public sealed class WindowsTypingDesktop : ITypingDesktop
     public string GetTitle(TargetWindow window) => WindowsAPI.GetWindowTitle(window.Handle);
 
     public bool Exists(TargetWindow window) => window.Handle != IntPtr.Zero && Identify(window.Handle) == window;
+
+    public bool NeedsElevation(TargetWindow window) => ElevationHelper.DoesWindowRequireElevation(window.Handle);
 
     public bool BringToFront(TargetWindow window) => WindowsDLLs.SetForegroundWindow(window.Handle);
 

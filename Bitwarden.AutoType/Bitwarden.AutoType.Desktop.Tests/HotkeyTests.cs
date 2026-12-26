@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
@@ -6,6 +7,7 @@ using Bitwarden.AutoType.Desktop.Windows;
 using Bitwarden.AutoType.Desktop.Windows.Native;
 using Bitwarden.Core.Models;
 using Bitwarden.Utilities;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -77,6 +79,61 @@ public class HotkeyTests
         }
 
         Assert.StartsWith("password of a", window.Typed);
+    }
+
+    [Fact]
+    public async Task NoTitleOfAWindowIsLogged()
+    {
+        const string title = "title of a private window";
+        byte[] key = [.. Enumerable.Range(0, 64).Select(i => (byte)i)];
+        var entry = VaultRulesTests.CreateEntry("a", key, """{"Title":"title","Sequence":"{PASSWORD}"}""");
+        using var server = CreateServer(JsonSerializer.Serialize(new SyncResponse { Ciphers = [entry] }, JsonSerializerOptions.Web));
+        var state = new StateController<AutoTypeConfigurationStates>();
+        state.SetState(AutoTypeConfigurationStates.Configured);
+        using var service = new BitwardenService(NullLogger<BitwardenService>.Instance, CreateConfiguration(server, key), _ => { }, state);
+        var window = new OneWindow { Title = () => title, IsProtected = true };
+        using var hotkeys = new Hotkeys();
+        var log = new Lines();
+        using var viewModel = new AutoTypeViewModel(log, hotkeys, service, new AutoTypeSettings { AutoTypeOnOff = true }, _ => { }, state, new AutoTyper(window)) { IsRunningAsAdmin = false };
+        for (var i = 0; i < 100 && !viewModel.ShowElevationWarning; i++)
+        {
+            await Task.Delay(50); // until the vault is there
+            hotkeys.Press();
+        }
+
+        Assert.Contains(title, viewModel.ElevationWarningMessage);
+        Assert.Contains("Elevation required", Assert.Single(log));
+
+        // The title changes before the first key.
+        var asked = 0;
+        window.IsProtected = false;
+        window.Title = () => $"{title} {asked++}";
+        hotkeys.Press();
+        Assert.True(SpinWait.SpinUntil(() => log.Count == 2, TimeSpan.FromSeconds(10)));
+
+        // Something breaks, and the error names the window.
+        window.Title = () => throw new InvalidOperationException(title);
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            hotkeys.Press(); // the run before may still be ending
+            return log.Count > 2;
+        }, TimeSpan.FromSeconds(10)));
+
+        Assert.Contains("Auto-type stopped", log.ElementAt(1));
+        Assert.Contains("InvalidOperationException", log.ElementAt(2));
+        Assert.All(log, line => Assert.DoesNotContain("private", line));
+    }
+
+    private sealed class Lines : ConcurrentQueue<string>, ILogger<AutoTypeViewModel>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Enqueue($"{formatter(state, exception)} {exception}");
+        }
     }
 
     [Fact]
@@ -159,7 +216,13 @@ public class HotkeyTests
 
         public TargetWindow GetForeground() => new(0, (uint)Environment.ProcessId, 1);
 
-        public string GetTitle(TargetWindow window) => "title";
+        public Func<string> Title { get; set; } = () => "title";
+
+        public bool IsProtected { get; set; }
+
+        public string GetTitle(TargetWindow window) => Title();
+
+        public bool NeedsElevation(TargetWindow window) => IsProtected;
 
         public bool Exists(TargetWindow window) => true;
 
