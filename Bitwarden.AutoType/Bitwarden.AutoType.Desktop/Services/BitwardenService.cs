@@ -23,6 +23,7 @@ public class BitwardenService : WPFBackgroundService
     private readonly Action<BitwardenClientConfiguration> _save;
     private readonly StateController<AutoTypeConfigurationStates> _state;
     private readonly WindowsCertificateCheck _windowsCheck;
+    private readonly ISettingsFile? _settingsFile;
     private ImmutableList<Action<SyncResponse>> _syncResponseActions = [];
     private readonly SemaphoreSlim _syncLock = new SemaphoreSlim(1, 1);
     private Session _session = new();
@@ -40,8 +41,10 @@ public class BitwardenService : WPFBackgroundService
         Action<BitwardenClientConfiguration> save,
         StateController<AutoTypeConfigurationStates> state,
         TimeProvider? timeProvider = null,
-        WindowsCertificateCheck? windowsCheck = null)
+        WindowsCertificateCheck? windowsCheck = null,
+        ISettingsFile? settingsFile = null)
     {
+        _settingsFile = settingsFile;
         _windowsCheck = windowsCheck ?? new WindowsCertificateCheck();
         _timeProvider = timeProvider ?? TimeProvider.System;
         _nextAttempt = new Attempt(_timeProvider.GetTimestamp(), TimeSpan.Zero);
@@ -101,6 +104,9 @@ public class BitwardenService : WPFBackgroundService
 
         /// <summary>The newest one from the server. It takes the place of the one this sign-in started with.</summary>
         public string? RefreshToken { get; set; }
+
+        /// <summary>Whether <see cref="RefreshToken"/> is not in the settings file yet, so that a restart would lose it.</summary>
+        public bool IsRefreshTokenUnsaved { get; set; }
 
         public SyncResponse? SyncResponse { get; set; }
         public DateTimeOffset? RevisionDate { get; set; }
@@ -358,8 +364,26 @@ public class BitwardenService : WPFBackgroundService
             if (ReferenceEquals(session, _session) && _bitwardenClientConfiguration.refresh_token == oldToken)
             {
                 _bitwardenClientConfiguration.refresh_token = newToken;
-                _save(_bitwardenClientConfiguration);
+                SaveRefreshToken(session);
             }
+        }
+    }
+
+    /// <summary>
+    /// The file can be in use for a moment. The sync goes on without it, because the token is known, and the next sync
+    /// saves again.
+    /// </summary>
+    private void SaveRefreshToken(Session session)
+    {
+        session.IsRefreshTokenUnsaved = true;
+        try
+        {
+            _save(_bitwardenClientConfiguration);
+            session.IsRefreshTokenUnsaved = false;
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning("The renewed sign-in could not be saved: {Reason}", e.GetType().Name);
         }
     }
 
@@ -377,6 +401,7 @@ public class BitwardenService : WPFBackgroundService
     {
         lock (_accountLock)
         {
+            _settingsFile?.CatchUp();
             var configuration = _bitwardenClientConfiguration;
             if (_state.GetState() == AutoTypeConfigurationStates.NotConfigured || !configuration.HasUsableAuthorization())
             {
@@ -392,6 +417,11 @@ public class BitwardenService : WPFBackgroundService
             else if (configuration.authorization_address != configuration.base_address)
             {
                 throw new BitwardenRequestException(BitwardenFailureKind.SignInForAnotherServer);
+            }
+
+            if (_session.IsRefreshTokenUnsaved)
+            {
+                SaveRefreshToken(_session);
             }
 
             return (_session, new SignIn(
@@ -448,6 +478,7 @@ public class BitwardenService : WPFBackgroundService
 
     private void EnsureDeviceIdentity()
     {
+        _settingsFile?.CatchUp(isLastTime: true);
         if (string.IsNullOrEmpty(_bitwardenClientConfiguration.device_identifier))
         {
             _bitwardenClientConfiguration.device_identifier = Guid.NewGuid().ToString();
@@ -790,6 +821,8 @@ public class BitwardenService : WPFBackgroundService
         bool changed;
         lock (_accountLock)
         {
+            _settingsFile?.CatchUp(isLastTime: true);
+
             // An older version may have saved a space at the end.
             var configuration = _bitwardenClientConfiguration;
             changed = !string.Equals(configuration.base_address?.Trim(), address, StringComparison.Ordinal)
@@ -819,14 +852,19 @@ public class BitwardenService : WPFBackgroundService
     {
         lock (_accountLock)
         {
+            _settingsFile?.CatchUp();
             var configuration = _bitwardenClientConfiguration;
             switch (question)
             {
                 case CertificateQuestion { Certificate: var certificate } when !configuration.RefusesOtherCertificates(certificate.Server):
                     configuration.trusted_certificate_server = certificate.Server;
                     configuration.trusted_certificate_sha256 = certificate.Sha256;
-                    configuration.windows_trusted_server = null;
-                    configuration.asks_about_certificate_again = false;
+                    if (configuration.windows_trusted_server == certificate.Server)
+                    {
+                        configuration.windows_trusted_server = null;
+                        configuration.asks_about_certificate_again = false;
+                    }
+
                     break;
                 case PlainHttpQuestion { Server: var server }:
                     configuration.confirmed_http_server = server;
@@ -846,6 +884,7 @@ public class BitwardenService : WPFBackgroundService
     {
         lock (_accountLock)
         {
+            _settingsFile?.CatchUp(isLastTime: true);
             _bitwardenClientConfiguration.trusted_certificate_server = null;
             _bitwardenClientConfiguration.trusted_certificate_sha256 = null;
         }
@@ -858,10 +897,12 @@ public class BitwardenService : WPFBackgroundService
     /// Signs out. This is also the way for somebody who put a certificate of their own on a server that Windows trusted
     /// before: with nothing stored, the next sign-in asks about it.
     /// </summary>
-    public void ClearStoredAuthorization(bool clearApiCredentials)
+    /// <returns>What the user has to know when the old sign-in is still in a file, or null.</returns>
+    public string? ClearStoredAuthorization(bool clearApiCredentials)
     {
         lock (_accountLock)
         {
+            _settingsFile?.CatchUp(isLastTime: true);
             AuthorizationStateHelper.ClearStoredAuthorization(_bitwardenClientConfiguration, clearApiCredentials);
             if (_bitwardenClientConfiguration.windows_trusted_server is { } server)
             {
@@ -872,8 +913,28 @@ public class BitwardenService : WPFBackgroundService
             ResetCachedSession();
         }
 
-        PersistConfigurationState();
+        try
+        {
+            PersistConfigurationState();
+        }
+        catch (IOException)
+        {
+            return "The sign-in was not cleared, because Windows does not let AutoType write its settings. It would be back after the next start. Choose Clear Stored Authorization again in a moment.";
+        }
+
+        var isDeleted = _settingsFile?.DeleteUnreadableFiles() != false;
+        if (_settingsFile?.HasOldVersion == true)
+        {
+            return "The sign-in was not cleared from every file, because another program uses one of them. AutoType does not use it any more and clears it at the next start. Or choose Clear Stored Authorization again in a moment.";
+        }
+
+        return isDeleted
+            ? null
+            : "An unreadable file that can hold an old sign-in could not be deleted, because another program uses it. Choose Clear Stored Authorization again in a moment.";
     }
+
+    /// <summary>Whether a file is left that can hold an old sign-in.</summary>
+    public bool HasOldSettings => _settingsFile is { HasUnreadableFiles: true } or { HasOldVersion: true };
 
     public byte[]? GetEncryptionKey()
     {

@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     This script:
-    1. Publishes the application in Release mode
-    2. Packages it with Velopack
+    1. Builds the application in Release mode and runs the tests
+    2. Publishes it and packages it with Velopack
     3. Optionally generates delta packages if previous releases exist
     
 .PARAMETER Version
@@ -114,15 +114,10 @@ function Get-InstalledAppVersion {
     return ($productVersion -split '\+')[0]
 }
 
-# Check if vpk is installed
-Write-Host "Checking Velopack CLI..." -ForegroundColor Gray
-try {
-    $null = Get-Command vpk -ErrorAction Stop
-    Write-Host "  Velopack CLI found" -ForegroundColor Green
-} catch {
-    Write-Host "  Installing Velopack CLI..." -ForegroundColor Yellow
-    dotnet tool install -g vpk
-}
+# The version of vpk is in .config\dotnet-tools.json
+Write-Host "Getting Velopack CLI..." -ForegroundColor Gray
+dotnet tool restore
+if ($LASTEXITCODE -ne 0) { throw "Velopack CLI could not be restored" }
 
 $tagName = "v$Version"
 $installedVersion = Get-InstalledAppVersion
@@ -175,6 +170,12 @@ Write-Host "Building Release configuration..." -ForegroundColor Gray
 dotnet build --configuration Release --no-restore
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
 
+# Test
+Write-Host ""
+Write-Host "Running the tests..." -ForegroundColor Gray
+dotnet test --configuration Release --no-build
+if ($LASTEXITCODE -ne 0) { throw "Tests failed" }
+
 # Publish
 Write-Host ""
 Write-Host "Publishing self-contained application..." -ForegroundColor Gray
@@ -210,7 +211,7 @@ if (Test-Path $IconPath) {
     $vpkArgs += $IconPath
 }
 
-& vpk @vpkArgs
+& dotnet vpk @vpkArgs
 
 if ($LASTEXITCODE -ne 0) { throw "Velopack packaging failed" }
 

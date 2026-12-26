@@ -48,12 +48,14 @@ public partial class App : Application
 #pragma warning restore CS8622 // Nullability of reference types in type of parameter doesn't match the target delegate (possibly because of nullability attributes).
 
         _host = Microsoft.Extensions.Hosting.Host.CreateDefaultBuilder()
-        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "client.settings.json",
-            out BitwardenClientConfiguration? clientSettings, out Action<BitwardenClientConfiguration>? saveClientSettingsToFile, false)
-        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "autotype.settings.json",
-            out AutoTypeSettings? autoTypeSettings, out Action<AutoTypeSettings>? autoTypeSaveSettingsToFile, false)
-        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "backup.settings.json",
-            out BackupSettings? backupSettings, out Action<BackupSettings>? saveBackupSettingsToFile, false)
+        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "client.settings.json", "sign-in",
+            out BitwardenClientConfiguration clientSettings, out Action<BitwardenClientConfiguration> saveClientSettingsToFile,
+            partProblem: "A part of your sign-in could not be read. Check the address and the email in Settings, and authorize this device again.")
+        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "autotype.settings.json", "hotkey",
+            out AutoTypeSettings autoTypeSettings, out Action<AutoTypeSettings> autoTypeSaveSettingsToFile)
+        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "backup.settings.json", "backup settings",
+            out BackupSettings backupSettings, out Action<BackupSettings> saveBackupSettingsToFile,
+            partProblem: "The password for scheduled backups could not be read. Enter it again.")
         .ConfigureServices((hostContext, services) => // configuration
         {
             // verify all configuration is set or set state to not configured
@@ -82,6 +84,7 @@ public partial class App : Application
         services.AddSingleton<NotifyIconService>();
         services.AddSingleton<BackupService>();
         services.AddSingleton<UpdateService>();
+        services.AddSingleton<UnexpectedErrors>();
         services.AddSingleton(this);
     }
 
@@ -91,8 +94,10 @@ public partial class App : Application
         Action<BitwardenClientConfiguration> saveClientSettingsToFile,
         BackupSettings backupSettings)
     {
-        var logger = services.BuildServiceProvider().GetService<ILogger<BitwardenService>>()!;
-        var bitwardenService = new BitwardenService(logger, clientSettings, saveClientSettingsToFile, state);
+        var provider = services.BuildServiceProvider();
+        var logger = provider.GetRequiredService<ILogger<BitwardenService>>();
+        var settingsFile = provider.GetRequiredService<SettingsFile<BitwardenClientConfiguration>>();
+        var bitwardenService = new BitwardenService(logger, clientSettings, saveClientSettingsToFile, state, settingsFile: settingsFile);
         services.AddSingleton(bitwardenService);
         services.AddHostedService((sp) => bitwardenService);
         
@@ -113,6 +118,15 @@ public partial class App : Application
 
         var iconService = _host.Services.GetRequiredService<NotifyIconService>();
         iconService.Configure(window);
+
+        // Not earlier: an app that failed to start would go on without an icon.
+        var errors = _host.Services.GetRequiredService<UnexpectedErrors>();
+        errors.Occurred += (_, message) => iconService.ShowProblem(message);
+        DispatcherUnhandledException += (_, args) =>
+        {
+            errors.Handle(args.Exception);
+            args.Handled = true;
+        };
     }
 
     private async void Application_Exit(object sender, ExitEventArgs e)
@@ -122,8 +136,9 @@ public partial class App : Application
 
     private void UnhandledException(object sender, UnhandledExceptionEventArgs e)
     {
-        var logger = _host.Services.GetRequiredService<ILogger<App>>();
-        logger.LogError((Exception)e.ExceptionObject, "Unhandled exception occurred");
+        // There is no host yet when the start itself failed.
+        var logger = _host?.Services.GetRequiredService<ILogger<App>>();
+        logger?.LogCritical("Unhandled exception: {Reason}", e.ExceptionObject is Exception exception ? UnexpectedErrors.Describe(exception) : "unknown");
     }
 
     private async void OnSessionEnding(object sender, SessionEndingEventArgs e)

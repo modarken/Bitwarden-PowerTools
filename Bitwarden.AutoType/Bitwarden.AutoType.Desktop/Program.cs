@@ -1,5 +1,7 @@
 using System;
 using Bitwarden.AutoType.Desktop.Helpers;
+using System.IO;
+using System.Windows;
 using Velopack;
 
 namespace Bitwarden.AutoType.Desktop;
@@ -35,7 +37,17 @@ public static class Program
         }
 
         // Normal WPF startup
-        var app = new App();
+        App app;
+        try
+        {
+            app = new App();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show($"AutoType could not start, because Windows did not let it read or write its settings ({e.GetType().Name}). Start it again in a moment.", "Bitwarden AutoType");
+            return 0;
+        }
+
         app.InitializeComponent();
         ThemeService.Follow(app);
         return app.Run();

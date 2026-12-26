@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.IO;
@@ -31,6 +32,7 @@ public class NotifyIconService : IDisposable, INotifier
     private readonly Action<BackupSettings> _saveBackupSettings;
     private readonly UpdateService _updateService;
     private readonly StateController<AutoTypeConfigurationStates> _state;
+    private readonly IEnumerable<ISettingsFile> _settingsFiles;
     private MainWindow? _mainWindow;
 
     private Icon? _enabledIcon;
@@ -58,8 +60,10 @@ public class NotifyIconService : IDisposable, INotifier
         BackupSettings backupSettings,
         Action<BackupSettings> saveBackupSettings,
         UpdateService updateService,
-        StateController<AutoTypeConfigurationStates> state)
+        StateController<AutoTypeConfigurationStates> state,
+        IEnumerable<ISettingsFile> settingsFiles)
     {
+        _settingsFiles = settingsFiles;
         _notifyIcon = notifyIcon;
         _app = app;
         _autoTypeViewModel = autoTypeViewModel;
@@ -210,6 +214,12 @@ public class NotifyIconService : IDisposable, INotifier
         _mainWindow.PositionWindow();
 
         _notifyIcon.Visible = !TestCopy.IsActive;
+        if (string.Join('\n', _settingsFiles.Select(file => file.Problem).OfType<string>()) is { Length: > 0 } problem)
+        {
+            _lastIssueSummary = problem;
+            QueueNotification("Settings", problem);
+        }
+
         RefreshTrayState();
     }
 
@@ -281,6 +291,8 @@ public class NotifyIconService : IDisposable, INotifier
     {
         Application.Current?.Dispatcher.BeginInvoke(() => _hotkeyNotes?.Show(result));
     }
+
+    public void ShowProblem(string message) => QueueNotification("AutoType", message);
 
     private void QueueNotification(string title, string message)
     {

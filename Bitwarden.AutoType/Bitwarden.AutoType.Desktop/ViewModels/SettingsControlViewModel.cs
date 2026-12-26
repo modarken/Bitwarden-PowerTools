@@ -164,7 +164,8 @@ public partial class SettingsControlViewModel
                 || BitwardenClientConfiguration.HasStoredAuthorizationMaterial()
                 || BitwardenClientConfiguration.RefusesOtherCertificates(BitwardenClientConfiguration.windows_trusted_server)
                 || !string.IsNullOrWhiteSpace(BitwardenClientConfiguration.authorization_method)
-                || BitwardenClientConfiguration.authorization_invalidated);
+                || BitwardenClientConfiguration.authorization_invalidated
+                || _bitwardenService?.HasOldSettings == true);
 
         var server = BitwardenClientConfiguration?.GetServerConnection();
         ShowQuestion(_signInQuestion ?? SyncStatus.Question ?? server?.GetPlainHttpQuestion());
@@ -399,9 +400,10 @@ public partial class SettingsControlViewModel
             return;
         }
 
+        string? problem = null;
         if (_bitwardenService != null)
         {
-            _bitwardenService.ClearStoredAuthorization(clearApiCredentials: true);
+            problem = _bitwardenService.ClearStoredAuthorization(clearApiCredentials: true);
         }
         else
         {
@@ -411,7 +413,7 @@ public partial class SettingsControlViewModel
         }
 
         AuthorizationInputMode = AuthorizationInputMode.None;
-        _authorizationFailure = null;
+        _authorizationFailure = problem;
         TakeQuestion();
         ClearEphemeralAuthorizationInputs();
         RefreshAuthorizationState();

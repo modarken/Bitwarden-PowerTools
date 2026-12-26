@@ -129,6 +129,8 @@
                                 Margin="0,0,0,8"
                                 Style="{DynamicResource MahApps.Styles.Button}" />
                     </WrapPanel>
+                    <TextBlock Text="Clearing removes the vault key, the sign-in and the API key from this PC. It also deletes the files with a sign-in that AutoType could not read and kept. Your server address, your email, the hotkey, the password for scheduled backups and the backup files stay."
+                               TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 

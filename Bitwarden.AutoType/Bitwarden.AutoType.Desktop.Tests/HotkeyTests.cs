@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
@@ -8,6 +9,7 @@ using Bitwarden.AutoType.Desktop.Windows;
 using Bitwarden.AutoType.Desktop.Windows.Native;
 using Bitwarden.Core.Models;
 using Bitwarden.Utilities;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -265,6 +267,113 @@ public class HotkeyTests
         Assert.StartsWith("password of a", window.Typed);
     }
 
+    [Fact]
+    public async Task NoTitleOfAWindowIsLogged()
+    {
+        const string title = "title of a private window";
+        byte[] key = [.. Enumerable.Range(0, 64).Select(i => (byte)i)];
+        var entry = VaultRulesTests.CreateEntry("a", key, """{"Title":"title","Sequence":"{PASSWORD}"}""");
+        using var server = CreateServer(JsonSerializer.Serialize(new SyncResponse { Ciphers = [entry] }, JsonSerializerOptions.Web));
+        var state = new StateController<AutoTypeConfigurationStates>();
+        state.SetState(AutoTypeConfigurationStates.Configured);
+        using var service = new BitwardenService(NullLogger<BitwardenService>.Instance, CreateConfiguration(server, key), _ => { }, state);
+        var window = new OneWindow { Title = () => title, Allows = true };
+        var program = new OneProgram { Need = ElevationNeed.Yes };
+        using var hotkeys = new Hotkeys();
+        var log = new Lines();
+        using var viewModel = new AutoTypeViewModel(log, hotkeys, service, new AutoTypeSettings { AutoTypeOnOff = true }, _ => { }, state, new AutoTyper(window), program);
+        var results = new ConcurrentQueue<HotkeyResult>();
+        viewModel.HotkeyHandled += (_, result) => results.Enqueue(result);
+        for (var i = 0; i < 100 && log.IsEmpty; i++)
+        {
+            await Task.Delay(50); // until the vault is there
+            hotkeys.Press();
+        }
+
+        Assert.Equal((HotkeyOutcome.NeedsAdministrator, title), (results.Last().Outcome, results.Last().Title));
+        Assert.Contains("needs administrator rights", Assert.Single(log));
+
+        // The title changes before the first key.
+        var asked = 0;
+        program.Need = ElevationNeed.No;
+        window.Title = () => $"{title} {asked++}";
+        hotkeys.Press();
+        Assert.True(SpinWait.SpinUntil(() => log.Count == 2, TimeSpan.FromSeconds(10)));
+
+        // Something breaks, and the error names the window.
+        asked = 0;
+        window.Title = () => asked++ == 0 ? title : throw new InvalidOperationException(title);
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            asked = 0;
+            hotkeys.Press(); // the run before may still be ending
+            return log.Count > 2;
+        }, TimeSpan.FromSeconds(10)));
+
+        Assert.Contains("Auto-type stopped", log.ElementAt(1));
+        Assert.Contains("InvalidOperationException", log.ElementAt(2));
+        Assert.All(log, line => Assert.DoesNotContain("private", line));
+    }
+
+    private sealed class Lines : ConcurrentQueue<string>, ILogger<AutoTypeViewModel>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Enqueue($"{formatter(state, exception)} {exception}");
+        }
+    }
+
+    [Fact]
+    public void SwitchingOffWhileTheHotkeyIsCheckedStays()
+    {
+        var hotkeys = new WaitingHotkeys();
+        hotkeys.Enable();
+        Assert.True(hotkeys is { IsEnabled: true, IsActive: false });
+        hotkeys.StartCheckingHotkey();
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => hotkeys.Waiting is not null, TimeSpan.FromSeconds(10)));
+
+            // The check has begun, and now the user switches off.
+            hotkeys.Disable();
+            hotkeys.Waiting!();
+            Assert.False(hotkeys.IsEnabled);
+
+            hotkeys.IsFree = true;
+            hotkeys.Enable();
+            hotkeys.Disable();
+            hotkeys.IsFree = false;
+            hotkeys.Enable();
+            hotkeys.IsFree = true;
+            hotkeys.Waiting!();
+            Assert.True(hotkeys is { IsEnabled: true, IsActive: true });
+        }
+        finally
+        {
+            hotkeys.StopCheckingHotkey();
+        }
+    }
+
+    /// <summary>Holds back what would run on the thread of the windows. Another program has the hotkey until it is free.</summary>
+    private sealed class WaitingHotkeys : HotkeyService
+    {
+        public bool IsFree { get; set; }
+
+        public volatile Action? Waiting;
+
+        protected override void RunOnUiThread(Action action) => Waiting = action;
+
+        protected override bool Register(WindowsHotKey hotKey) => IsFree;
+
+        protected override void Unregister(WindowsHotKey hotKey)
+        {
+        }
+    }
+
     internal static LoopbackServer CreateServer(string vault) => new(r => new Reply(200, r.Path switch
     {
         "/identity/connect/token" => """{"access_token":"a.b.c","expires_in":3600}""",
@@ -335,7 +444,9 @@ public class HotkeyTests
 
         public TargetWindow GetForeground() => Window;
 
-        public string GetTitle(TargetWindow window) => "title";
+        public Func<string> Title { get; set; } = () => "title";
+
+        public string GetTitle(TargetWindow window) => Title();
 
         public bool Exists(TargetWindow window) => Allows ? !IsClosed : throw new NotSupportedException();
 

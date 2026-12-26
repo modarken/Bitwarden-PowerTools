@@ -71,10 +71,7 @@ Use this to build and test the installer on your local machine before releasing 
 
 ### Prerequisites
 
-Install Velopack CLI (one-time setup):
-```powershell
-dotnet tool install -g vpk
-```
+Nothing to install by hand: the script gets the Velopack CLI in the version that `.config/dotnet-tools.json` names. Keep that version the same as the `Velopack` package in the project file.
 
 ### Build the Release
 
@@ -260,7 +257,8 @@ dotnet publish Bitwarden.AutoType\Bitwarden.AutoType.Desktop\Bitwarden.AutoType.
   --output ./publish
 
 # 2. Package with Velopack
-vpk pack `
+dotnet tool restore
+dotnet vpk pack `
   --packId "Bitwarden.AutoType" `
    --packVersion "1.3.3" `
   --packDir "./publish" `
@@ -302,9 +300,9 @@ vpk pack `
 
 ### Build Fails - "vpk command not found"
 
-Install Velopack CLI:
+Get the Velopack CLI from the repository root, and call it as `dotnet vpk`:
 ```powershell
-dotnet tool install -g vpk
+dotnet tool restore
 ```
 
 ### Build Fails - .NET SDK not found
@@ -349,6 +347,7 @@ Install .NET 11.0 SDK:
 ### Release Checklist
 
 - [ ] Code builds successfully (`dotnet build`)
+- [ ] All tests pass (`dotnet test`); the local release build stops when one fails
 - [ ] Local release build works (`.\scripts\Build-Release.ps1 -Version "1.3.3" -Install`)
 - [ ] Test installer on clean machine (optional but recommended)
 - [ ] Confirm version has not been used before as a release tag or installed update-test build
