@@ -80,6 +80,9 @@ public class BitwardenService : WPFBackgroundService
         /// <summary>The newest one from the server. It takes the place of the one this sign-in started with.</summary>
         public string? RefreshToken { get; set; }
 
+        /// <summary>Whether <see cref="RefreshToken"/> is not in the settings file yet, so that a restart would lose it.</summary>
+        public bool IsRefreshTokenUnsaved { get; set; }
+
         public SyncResponse? SyncResponse { get; set; }
         public DateTimeOffset? RevisionDate { get; set; }
     }
@@ -336,8 +339,26 @@ public class BitwardenService : WPFBackgroundService
             if (ReferenceEquals(session, _session) && _bitwardenClientConfiguration.refresh_token == oldToken)
             {
                 _bitwardenClientConfiguration.refresh_token = newToken;
-                _save(_bitwardenClientConfiguration);
+                SaveRefreshToken(session);
             }
+        }
+    }
+
+    /// <summary>
+    /// The file can be in use for a moment. The sync goes on without it, because the token is known, and the next sync
+    /// saves again.
+    /// </summary>
+    private void SaveRefreshToken(Session session)
+    {
+        session.IsRefreshTokenUnsaved = true;
+        try
+        {
+            _save(_bitwardenClientConfiguration);
+            session.IsRefreshTokenUnsaved = false;
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning("The renewed sign-in could not be saved: {Reason}", e.GetType().Name);
         }
     }
 
@@ -370,6 +391,11 @@ public class BitwardenService : WPFBackgroundService
             else if (configuration.authorization_address != configuration.base_address)
             {
                 throw new BitwardenRequestException(BitwardenFailureKind.SignInForAnotherServer);
+            }
+
+            if (_session.IsRefreshTokenUnsaved)
+            {
+                SaveRefreshToken(_session);
             }
 
             return (_session, new SignIn(
@@ -803,8 +829,12 @@ public class BitwardenService : WPFBackgroundService
                 case CertificateQuestion { Certificate: var certificate } when !configuration.RefusesOtherCertificates(certificate.Server):
                     configuration.trusted_certificate_server = certificate.Server;
                     configuration.trusted_certificate_sha256 = certificate.Sha256;
-                    configuration.windows_trusted_server = null;
-                    configuration.asks_about_certificate_again = false;
+                    if (configuration.windows_trusted_server == certificate.Server)
+                    {
+                        configuration.windows_trusted_server = null;
+                        configuration.asks_about_certificate_again = false;
+                    }
+
                     break;
                 case PlainHttpQuestion { Server: var server }:
                     configuration.confirmed_http_server = server;

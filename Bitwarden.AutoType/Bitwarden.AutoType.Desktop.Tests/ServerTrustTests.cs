@@ -217,6 +217,47 @@ public sealed class ServerTrustTests : IDisposable
     }
 
     [Fact]
+    public async Task RefusalIsBackAfterASignInThatWindowsTrusts()
+    {
+        var proper = LoopbackServer.CreateCertificate();
+        _windows.Trusted.Add(proper);
+        var server = StartServer(proper);
+        var configuration = CreateConfiguration(server);
+        var service = CreateService(configuration);
+        await service.SyncNowAsync();
+        service.ClearStoredAuthorization(clearApiCredentials: true);
+        Assert.True(configuration.asks_about_certificate_again);
+
+        Assert.True(await service.AuthorizeWithPasswordAsync(Password, null));
+
+        Assert.False(configuration.asks_about_certificate_again);
+        var requests = server.Requests.Count;
+        server.Certificate = LoopbackServer.CreateCertificate();
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+        Assert.Equal(BitwardenFailureKind.CertificateNoLongerTrusted, service.Status.Reason);
+        Assert.Null(service.Status.Question);
+        Assert.Equal(requests, server.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task YesForOneServerKeepsTheTrustOfWindowsInAnother(bool asksAgain)
+    {
+        var first = StartServer(LoopbackServer.CreateCertificate());
+        var service = CreateService(CreateConfiguration(first));
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+        var question = service.Status.Question!;
+        var configuration = CreateConfiguration(first);
+        (configuration.windows_trusted_server, configuration.asks_about_certificate_again) = ("other.example.test:443", asksAgain);
+
+        CreateService(configuration).Accept(question);
+
+        Assert.Equal(("other.example.test:443", asksAgain), (configuration.windows_trusted_server, configuration.asks_about_certificate_again));
+        Assert.NotNull(configuration.trusted_certificate_sha256);
+    }
+
+    [Fact]
     public async Task ExpiredCertificateIsNamed()
     {
         var expired = LoopbackServer.CreateCertificate(validDays: -1);

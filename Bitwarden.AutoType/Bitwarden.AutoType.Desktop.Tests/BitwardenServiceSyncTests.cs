@@ -199,6 +199,38 @@ public sealed class BitwardenServiceSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task RenewedRefreshTokenThatCouldNotBeSavedIsSavedAtTheNextSync()
+    {
+        _configuration.refresh_token = "REFRESH-1";
+        var (isInUse, saved) = (true, new List<string?>());
+        using var service = CreateService(_configuration, c =>
+        {
+            if (isInUse && c.refresh_token == "REFRESH-2")
+            {
+                throw new IOException("secret");
+            }
+
+            saved.Add(c.refresh_token);
+        });
+        _replies[Token] = new Reply(200, CreateToken("REFRESH-2"));
+
+        await service.SyncNowAsync();
+        await service.SyncNowAsync();
+
+        Assert.Equal(SyncState.Connected, service.Status.State);
+        Assert.DoesNotContain("REFRESH-2", saved);
+        Assert.Contains(_logger.Lines, line => line.Contains("could not be saved: IOException"));
+        Assert.DoesNotContain(_logger.Lines, line => line.Contains("secret") || line.Contains("REFRESH"));
+
+        isInUse = false;
+        await service.SyncNowAsync();
+        await service.SyncNowAsync();
+
+        Assert.Equal("REFRESH-2", Assert.Single(saved, token => token == "REFRESH-2"));
+        Assert.Equal(["REFRESH-1"], SentRefreshTokens());
+    }
+
+    [Fact]
     public async Task AnswerWithoutARefreshTokenKeepsTheOldOne()
     {
         _configuration.refresh_token = "REFRESH-1";
