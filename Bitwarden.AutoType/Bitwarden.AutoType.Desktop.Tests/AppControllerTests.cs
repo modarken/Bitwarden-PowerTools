@@ -28,6 +28,7 @@ public sealed class AppControllerTests : IDisposable
     private readonly ConcurrentQueue<Action> _later = new();
     private readonly List<IDisposable> _cleanup = [];
     private string? _settingsProblem;
+    private int _forgotten;
     private int _saves;
     private int _exits;
 
@@ -68,7 +69,7 @@ public sealed class AppControllerTests : IDisposable
             new AutoTyper(new OneWindow { Allows = true }), new OneProgram(), new OneAnswer(), clock: _clock, proof: new OneProof()));
         var updates = Keep(new UpdateService(_settings, Save, NullLogger<UpdateService>.Instance, _releases, _clock));
         var account = new SettingsControlViewModel(NullLogger<SettingsControlViewModel>.Instance, configuration, _ => { }, service, _state);
-        var controller = Keep(new AppController(new AppParts(autoType, _hotkeys, service, account, updates, _settings, Save) { BackupFolder = @"D:\Backups", BackupCopiesFolder = @"D:\Copies", SettingsProblem = _settingsProblem }, _view, _notes,
+        var controller = Keep(new AppController(new AppParts(autoType, _hotkeys, service, account, updates, _settings, Save) { BackupFolder = @"D:\Backups", BackupCopiesFolder = @"D:\Copies", ForgetLostBackups = () => _forgotten++, SettingsProblem = _settingsProblem }, _view, _notes,
             new AdminRestart(_ => throw new NotSupportedException(), () => _exits++), _later.Enqueue, () => _exits++, _clock));
         return controller;
     }
@@ -310,7 +311,7 @@ public sealed class AppControllerTests : IDisposable
         controller.TellAboutBackups(failed);
         controller.TellAboutBackups(failed with { Copied = [] });
         Assert.Equal(2, _view.Messages.Count(message => message.Text.Contains("could be copied to a safe place")));
-        Assert.StartsWith("Not every backup file could be copied to a safe place.", controller.Home.Backups!.Text);
+        Assert.StartsWith("Not every backup file could be copied to a safe place.", controller.Home.Backups!.Lines[0].Text);
         controller.Home.Backups.Done.Execute(null);
         controller.TellAboutBackups(failed with { Copied = [] });
         Assert.NotNull(controller.Home.Backups);
@@ -330,6 +331,40 @@ public sealed class AppControllerTests : IDisposable
     }
 
     [Fact]
+    public void FilesThatAreLostAreSaidUntilTheUserHasReadIt()
+    {
+        _settings.WasStartedOnce = true;
+        var controller = Create(token: null, out _);
+        var lost = BackupCopyResult.Nothing with { Lost = [@"Backups\backup-1.bwbackup"] };
+        controller.TellAboutBackups(lost);
+        controller.TellAboutBackups(lost);
+        Assert.Equal(2, _view.Messages.Count);
+        Assert.StartsWith("Some old backup files got no copy and are gone.", _view.Messages[1].Text);
+        Assert.Contains(@"Backups\backup-1.bwbackup", controller.Home.Backups!.Lines[0].Text);
+        Assert.Equal(0, _forgotten);
+        controller.Home.Backups.Done.Execute(null);
+        Assert.Equal(1, _forgotten);
+
+        var most = lost with { Copied = ["x"], HasCopies = true, Readable = 12, ReadableFolder = $@"C:\Users\{new string('x', 20)}\AppData\Local\VaultHand old backups" };
+        controller.TellAboutBackups(most);
+        Assert.InRange(_view.Messages[^1].Text.Length, 1, 255);
+        Assert.EndsWith("Some old backup files got no copy and are gone.", _view.Messages[^1].Text);
+    }
+
+    /// <summary>"They stay" is said only about files that somebody has found.</summary>
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(1, false, true)]
+    [InlineData(0, true, true)]
+    public void FilesStayOnlyWhereThereAreSome(int originals, bool hasOthers, bool says)
+    {
+        (_settings.WasStartedOnce, _settings.HadBackups) = (true, true);
+        var controller = Create(token: null, out _);
+        controller.TellAboutBackups(BackupCopyResult.Nothing with { Originals = originals, HasOthers = hasOthers });
+        Assert.Equal((says ? "Your files stay where they are. " : "") + "Click here to read what to do now.", Assert.Single(_view.Messages).Text);
+    }
+
+    [Fact]
     public void FilesWithoutEncryptionAreSaidWithTheirNumberAndPlace()
     {
         _settings.WasStartedOnce = true;
@@ -338,7 +373,7 @@ public sealed class AppControllerTests : IDisposable
         const string Text = @"Copies of 3 files without encryption are in D:\Here. Anybody who gets at this Windows account can read them. Move or delete them.";
         controller.TellAboutBackups(copies);
         Assert.Equal(Text, Assert.Single(_view.Messages).Text);
-        Assert.Contains(Text, controller.Home.Backups!.Text);
+        Assert.Contains(controller.Home.Backups!.Lines, line => line.Text == Text);
         controller.Home.Backups.OpenFolder.Execute(null);
         Assert.Equal([@"D:\Here"], _view.Addresses);
 

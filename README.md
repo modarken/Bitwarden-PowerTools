@@ -27,6 +27,8 @@ VaultHand cannot read accounts with Bitwarden's newer "V2" encryption, accounts 
 1. Download `VaultHand-Setup.exe` from the [releases](https://github.com/modarken/Bitwarden-PowerTools/releases).
 2. Run it. It installs for your Windows user only and needs no administrator rights.
 
+**You have version 1.4.1 or older? Do not run the installer over it.** Right-click the icon at the clock and choose **Check for Updates**. An installer deletes the old program folder, where your backups may be. If you have to use it, first copy the folder `%LOCALAPPDATA%\Bitwarden.AutoType\Backups` to another place.
+
 VaultHand starts with Windows and stays at the clock. A click on its icon opens the window, and so does a start from the start menu.
 
 ![The page Home](.github/images/main-window.png)
@@ -171,7 +173,7 @@ VaultHand itself deletes none of your backup files. But version 1.4.1 usually ke
 - **Encrypted files** (`.bwbackup`) go to the folder `VaultHand old backups` in your documents.
 - **Files without encryption** go to `%LOCALAPPDATA%\VaultHand old backups`, because your documents may be in a cloud. Anybody who gets at your Windows account can read them. Move them to a safe place, or delete them.
 
-If a copy does not work, VaultHand says so at each start until it does.
+If a copy does not work, VaultHand says so at each start until it does. If you run an installer over version 1.4.1, it deletes the old folder shortly after, also when a file in it could not be copied. VaultHand then tells you the names of the files that are gone, but it cannot bring them back.
 
 **Before you remove the program or run an installer again, look whether your old backups are in a folder outside the program folder.**
 

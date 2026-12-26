@@ -108,28 +108,108 @@ public sealed class BackupCopiesTests : IDisposable
         Assert.False(Directory.Exists("copies"));
     }
 
-    /// <summary>The installer gives the old folder a name made by chance and deletes it after the new program ran once.</summary>
+    /// <summary>
+    /// The installer gives the old folder a name made by chance and deletes it after the new program ran once. There is half
+    /// a minute, so everything goes to a folder on this PC, and the first start brings the encrypted files to the documents.
+    /// </summary>
     [Fact]
     public void AnInstallationOverAnOldVersionLosesNothing()
     {
-        var old = Path.Combine(_folder, "Bitwarden.AbCdEfGh12345678", "Backups");
-        Write(old, "backup-1.bwbackup", "one");
-        Write(old, "backup-1.json", "readable");
+        var old = Path.Combine(_folder, "Bitwarden.AbCdEfGh12345678");
+        Write(Path.Combine(old, "Backups"), "backup-1.bwbackup", "one");
+        Write(Path.Combine(old, "Backups"), "notes.txt", "of the user");
+        Write(Path.Combine(old, "my own", "vault"), "backup-3.bwbackup", "three");
+        Write(Path.Combine(old, "my own", "vault"), "backup-3.json", "readable");
+        Write(Path.Combine(old, "current"), "program.dll", "program");
         Write(Path.Combine(_folder, "Bitwarden.Another", "Backups"), "backup-2.bwbackup", "of another program");
-        BackupCopies.SaveFromOldInstallation(_folder, _to, _here);
-        Assert.Equal(["backup-1.bwbackup: one"], Read(_to));
-        Assert.Equal(["backup-1.json: readable"], Read(_here));
-        Directory.Delete(_to, recursive: true);
+        Save();
+        Assert.Equal(["backup-1.bwbackup: one", "backup-3.bwbackup: three", "backup-3.json: readable", "notes.txt: of the user"], Read(_here));
+        Assert.False(Directory.Exists(_to));
+        Save();
+        Assert.Equal(4, Read(_here).Length);
 
-        // Without documents the encrypted files wait on this PC, and the first start brings them to the documents.
-        BackupCopies.SaveFromOldInstallation(_folder, Write(_folder, "taken", ""), _here);
-        Assert.Equal(["backup-1.bwbackup: one", "backup-1.json: readable"], Read(_here));
         Directory.Delete(old, recursive: true);
-        Assert.Equal((1, false, true, 1), Say(Create()));
-        Assert.Equal(["backup-1.bwbackup: one"], Read(_to));
+        var result = Create();
+        Assert.Equal((2, false, true, 2), Say(result));
+        Assert.Equal((true, 0), (result.AreAllThere, result.Lost.Count));
+        Assert.Equal(["backup-1.bwbackup: one", "backup-3.bwbackup: three"], Read(_to));
 
-        BackupCopies.SaveFromOldInstallation(Path.Combine(_folder, "not there"), _to, _here);
+        BackupCopies.SaveFromOldInstallation(Path.Combine(_folder, "not there"), _here, TimeSpan.Zero);
     }
+
+    private void Save() => BackupCopies.SaveFromOldInstallation(_folder, _here, TimeSpan.Zero);
+
+    [Fact]
+    public void AFileThatTheInstallerDeletesWithoutACopyIsNamed()
+    {
+        var old = Path.Combine(_folder, "Bitwarden.AbCdEfGh12345678");
+        Write(Path.Combine(old, "Backups"), "backup-1.bwbackup", "one");
+        var used = Write(Path.Combine(old, "Backups"), "backup-2.bwbackup", "two");
+        var other = Write(Path.Combine(old, "my own"), "backup-3.json", "readable");
+        var note = Path.Combine(_here, "not-copied.txt");
+        using (File.Open(used, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        using (File.Open(other, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Save();
+            Assert.Equal([@"Backups\backup-2.bwbackup", @"my own\backup-3.json"], File.ReadAllLines(note));
+
+            // The installer can end the program in the middle, so the names are there before the first copy.
+            Assert.True(File.GetCreationTimeUtc(note) <= File.GetCreationTimeUtc(Path.Combine(_here, "backup-1.bwbackup")));
+        }
+
+        // One of them can be read now, and then the installer deletes the folder.
+        File.Delete(other);
+        Save();
+        Directory.Delete(old, recursive: true);
+        Save();
+        var result = Create();
+        Assert.Equal([@"my own\backup-3.json"], result.Lost);
+        Assert.Equal((2, false, true, 0), Say(result)); // the note is no file of the user
+        Assert.False(result.AreAllThere);
+        var text = Join(OldBackups.Describe(result, BackupCopies.UsualFolder, @"D:\Copies"));
+        Assert.StartsWith(@"An installer deletes the old folder of the program, and VaultHand could not copy this backup file before: my own\backup-3.json. If you have no other copy, it is lost.", text);
+        Assert.DoesNotContain("safe", text);
+
+        string[] many = [.. Enumerable.Range(1, 7).Select(i => $"backup-{i}.json")];
+        Assert.Contains("these 7 backup files before: backup-1.json, backup-2.json, backup-3.json, backup-4.json, backup-5.json and 2 more.", Join(OldBackups.Describe(result with { Lost = many }, BackupCopies.UsualFolder, @"D:\Copies")));
+    }
+
+    /// <summary>The word "safe" stands only where every encrypted file has a copy at this moment.</summary>
+    [Fact]
+    public void AllAreThereOnlyWhenEachCopyWasCompared()
+    {
+        Assert.False(Create().AreAllThere); // none
+        Write(_from, "backup-1.bwbackup", "one");
+        Assert.True(Create().AreAllThere);
+        Assert.True(Check().AreAllThere);
+        Assert.False(Create("backup-1.bwbackup").AreAllThere); // known by its name, but not compared
+
+        Write(_to, "backup-1.bwbackup", "two");
+        Assert.False(Check().AreAllThere);
+        File.Delete(Path.Combine(_to, "backup-1.bwbackup"));
+        Write(_to, "backup-9.bwbackup", "nine");
+        Assert.False(Check().AreAllThere);
+
+        BackupCopyResult Check() => BackupCopies.Create([_from], null, _to, _here, ["backup-1.bwbackup"], checksKnown: true);
+    }
+
+    [Fact]
+    public void OriginalsAreCountedAlsoWhenTheirCopiesAreGone()
+    {
+        Write(_from, "backup-1.json", "readable");
+        Write(_from, "backup-1.bwbackup", "one");
+        Create();
+        Directory.Delete(_here, recursive: true);
+        Directory.Delete(_to, recursive: true);
+        var result = Create("backup-1.json", "backup-1.bwbackup");
+        Assert.Equal((2, 1, 0, false), (result.Originals, result.ReadableOriginals, result.Readable, result.HasCopies));
+
+        // The rest of a copy that was stopped is no file of the user.
+        Write(_here, "backup-1.json.0123.part", "read");
+        Assert.Equal(0, Create("backup-1.json", "backup-1.bwbackup").Readable);
+    }
+
+    private static string Join(IReadOnlyList<BackupLine> lines) => string.Join("\n", lines.Select(line => line.Text));
 
     /// <summary>An installer deletes everything in the folder of the program.</summary>
     [Fact]
@@ -166,20 +246,38 @@ public sealed class BackupCopiesTests : IDisposable
         var done = new BackupCopyResult(["backup-1.bwbackup"], HasFailed: false, HasCopies: true);
         var usual = BackupCopies.UsualFolder;
 
-        var text = OldBackups.Describe(done, usual, Copies);
-        Assert.StartsWith($"Copies of your encrypted backup files are in {Copies}.", text);
-        Assert.EndsWith("Do not install it here, but on another PC or under another Windows account.", text);
-        Assert.Contains($"Running an installer or removing VaultHand deletes the folder {usual}.", text);
-        Assert.Contains($"The files in {Chosen} stay as they are.", OldBackups.Describe(done, Chosen, Copies));
-        Assert.StartsWith($"The files in {Chosen} stay as they are.", OldBackups.Describe(BackupCopyResult.Nothing, Chosen, Copies));
-        Assert.StartsWith($"There are no backup files in {usual}.", OldBackups.Describe(BackupCopyResult.Nothing, usual, Copies));
-        Assert.Contains($"copy the files in {usual} to another folder yourself", OldBackups.Describe(done with { HasFailed = true }, usual, Copies));
-        Assert.Contains($"copy the files in {usual} to another folder yourself", OldBackups.Describe(done with { HasFailed = true }, Chosen, Copies));
+        string Describe(BackupCopyResult result, string folder) => Join(OldBackups.Describe(result, folder, Copies));
+        const string Deleted = "It is deleted when you run an installer or remove VaultHand.";
+
+        var text = Describe(done with { Originals = 2 }, usual);
+        Assert.StartsWith("Copies of your encrypted backup files are in “VaultHand old backups” in your documents.\nYour documents may be in a cloud.", text);
+        Assert.EndsWith("can open the encrypted files. Do not install it here. Use another PC or Windows account.", text);
+        Assert.Contains($"2 old files are still in the old backup folder inside the program. {Deleted}", text);
+        Assert.Equal([Copies, usual], OldBackups.Describe(done with { Originals = 2 }, usual, Copies).Select(line => line.Path).OfType<string>());
+
+        // "Safe" needs all of it.
+        var all = done with { AreAllThere = true, Originals = 1 };
+        Assert.StartsWith("Your old encrypted backup files are safe.", Describe(all, usual));
+        Assert.All([all with { AreAllThere = false }, all with { HasFailed = true }, all with { Readable = 1 }, all with { ReadableOriginals = 1 }, all with { Lost = ["x"] }], result => Assert.DoesNotContain("are safe", Describe(result, usual)));
+        Assert.DoesNotContain("are safe", Describe(all, Chosen));
+
+        Assert.Contains($"The files in {Chosen} stay as they are.", Describe(done, Chosen));
+        Assert.StartsWith($"The files in {Chosen} stay as they are.", Describe(BackupCopyResult.Nothing, Chosen));
+        Assert.StartsWith($"There are no backup files in {usual}.", Describe(BackupCopyResult.Nothing, usual));
+        Assert.Contains($"copy the files in {usual} to another folder yourself", Describe(done with { HasFailed = true }, usual));
+        Assert.Contains($"copy the files in {usual} to another folder yourself", Describe(done with { HasFailed = true }, Chosen));
+
+        // The copies are gone, and the originals are not.
+        var left = BackupCopyResult.Nothing with { Originals = 3, ReadableOriginals = 1 };
+        Assert.StartsWith($"3 old files are still in the old backup folder inside the program. {Deleted} 1 of them has no encryption, so anybody", Describe(left, usual));
+        Assert.StartsWith($"1 old file is still in the old backup folder inside the program. {Deleted} Anybody who gets at this Windows account can read it.", Describe(left with { Originals = 1 }, usual));
+        Assert.Contains("3 old files are still in", Describe(left, Chosen));
+        Assert.DoesNotContain("There are no backup files", Describe(left, usual));
 
         // Files that anybody can read are named wherever the others are.
         var some = done with { Readable = 2, ReadableFolder = Here };
         var readable = $"Copies of 2 files without encryption are in {Here}. Anybody who gets at this Windows account can read them. Move or delete them.";
-        Assert.All([some, some with { HasFailed = true }, some with { HasCopies = false }], result => Assert.Contains(readable, OldBackups.Describe(result, usual, Copies)));
+        Assert.All([some, some with { HasFailed = true }, some with { HasCopies = false }], result => Assert.Contains(readable, Describe(result, usual)));
         Assert.StartsWith($"A copy of 1 file without encryption is in {Here}.", OldBackups.DescribeReadable(some with { Readable = 1 }));
     }
 }

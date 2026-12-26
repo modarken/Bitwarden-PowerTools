@@ -65,6 +65,9 @@ public sealed record AppParts(
 
     /// <summary>Where their copies are.</summary>
     public string BackupCopiesFolder { get; init; } = "";
+
+    /// <summary>The user has read which backup files an installer deleted.</summary>
+    public Action ForgetLostBackups { get; init; } = () => { };
 }
 
 /// <summary>
@@ -252,8 +255,9 @@ public sealed class AppController : IDisposable
             _parts.Save(settings);
         }
 
-        settings.HadBackups |= copies.HasCopies || copies.HasFailed || copies.Readable > 0;
-        if (!settings.HadBackups || (settings.WereBackupNewsRead && !copies.HasFailed))
+        var isBad = copies.HasFailed || copies.Lost.Count > 0;
+        settings.HadBackups |= copies.HasCopies || isBad || copies.Readable > 0;
+        if (!settings.HadBackups || (settings.WereBackupNewsRead && !isBad))
         {
             return;
         }
@@ -268,23 +272,29 @@ public sealed class AppController : IDisposable
             new RelayCommand(() =>
             {
                 Home.Backups = null;
+                if (copies.Lost.Count > 0)
+                {
+                    _parts.ForgetLostBackups();
+                }
+
                 settings.WereBackupNewsRead = true;
                 _parts.Save(settings);
             }));
-        if (isNew || copies.HasFailed || !settings.WereBackupNewsTold)
+        if (isNew || isBad || !settings.WereBackupNewsTold)
         {
             settings.WereBackupNewsTold = true;
             _parts.Save(settings);
             const string ReadMore = " Click here to read what to do now.";
             var readable = OldBackups.DescribeReadable(copies);
             var text = copies.HasFailed ? "Not every old file could be copied to a safe place."
+                : copies.Lost.Count > 0 ? "Some old backup files got no copy and are gone."
                 : copies.HasCopies && readable is not null ? "The encrypted ones are in your documents."
                 : copies.HasCopies ? $"Copies of your old files are in {_parts.BackupCopiesFolder}."
-                : readable is not null ? ""
-                : "Your files stay where they are.";
+                : readable is null && (copies.Originals > 0 || copies.HasOthers) ? "Your files stay where they are."
+                : "";
 
             // Windows shows no more than 255 characters, so the files that anybody can read come first.
-            text = readable is null ? text + ReadMore : $"{readable} {text}".TrimEnd();
+            text = readable is null ? (text + ReadMore).TrimStart() : $"{readable} {text}".TrimEnd();
             _view.Notify($"{AppName.Visible} makes no backups any more", text, () => _view.OpenWindow(PageKind.Home));
         }
     }

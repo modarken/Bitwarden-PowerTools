@@ -104,6 +104,7 @@ public partial class App : Application
                 SettingsProblem = string.Join(" ", parts.GetServices<ISettingsFile>().Select(file => file.Problem).Where(text => !string.IsNullOrEmpty(text))) is { Length: > 0 } problems ? problems : null,
                 BackupFolder = OldBackups.GetFolder(parts.GetRequiredService<BackupSettings>()),
                 BackupCopiesFolder = BackupCopies.CopiesFolder,
+                ForgetLostBackups = BackupCopies.ForgetLost,
             },
             _view, new NoteScreen(), new AdminRestart(AdminRestart.StartWithWindows, End), Later, End, TimeProvider.System);
 
@@ -129,14 +130,14 @@ public partial class App : Application
         }
 
         _controller.Start(_isRestart, StartWindow.GetTimeSinceSignIn());
-        await CopyBackupsAsync(_controller, OldBackups.GetFolder(parts.GetRequiredService<BackupSettings>()), settings.CopiedBackups);
+        await CopyBackupsAsync(_controller, OldBackups.GetFolder(parts.GetRequiredService<BackupSettings>()), settings.CopiedBackups, !settings.WereBackupNewsRead);
     }
 
     /// <summary>Not before the start, because the documents can be on a server that takes its time.</summary>
-    private async Task CopyBackupsAsync(AppController controller, string folder, string[] known)
+    private async Task CopyBackupsAsync(AppController controller, string folder, string[] known, bool checksKnown)
     {
         // A copy for tests has nothing to do with the installed program and the documents.
-        var copies = TestCopy.IsActive ? BackupCopyResult.Nothing : await Task.Run(() => BackupCopies.Create(folder, known));
+        var copies = TestCopy.IsActive ? BackupCopyResult.Nothing : await Task.Run(() => BackupCopies.Create(folder, known, checksKnown));
         if (!_isEnded)
         {
             controller.TellAboutBackups(copies);

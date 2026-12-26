@@ -22,7 +22,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Foreground="{DynamicResource Brush.Text}">
-        <StackPanel>
+        <StackPanel Style="{StaticResource Page}">
             <Border Padding="22" CornerRadius="8" BorderThickness="1">
                 <Border.Style>
                     <Style TargetType="Border">
@@ -88,8 +88,14 @@
                     </Border>
                     <StackPanel>
                         <TextBlock Text="{x:Static views:HomePage.NoBackups}" Style="{StaticResource Text.Strong}" FontSize="16" LineHeight="22" AutomationProperties.HeadingLevel="Level2" />
-                        <TextBlock Text="{Binding Text}" Style="{StaticResource Text}" Margin="0,7,0,0" />
-                        <TextBlock Style="{StaticResource Text}" Margin="0,7,0,12"><Run FontWeight="SemiBold" Text="Please make an export in Bitwarden today:" /><Run Text=" File, Export vault, “.json (Encrypted)”, Password protected." /></TextBlock>
+                        <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type services:BackupLine}">
+                                    <TextBlock Text="{Binding Text}" ToolTip="{Binding Path}" Style="{StaticResource Text}" Margin="0,7,0,0" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Style="{StaticResource Text}" Margin="0,7,0,12"><Run FontWeight="SemiBold" Text="Please make a new backup in Bitwarden today:" /><Run Text=" choose File, then Export vault, the format “.json (Encrypted)” and “Password protected”." /></TextBlock>
                         <WrapPanel>
                             <Button Content="Open the folder" Command="{Binding OpenFolder}" Margin="0,0,8,0" />
                             <Button Content="How to open them" Command="{Binding ReadMore}" Margin="0,0,8,0" />
@@ -235,7 +241,7 @@
                 </Border>
             </StackPanel>
 
-            <Border Style="{StaticResource Bar}" Margin="0,16,0,0" Visibility="{Binding NewVersion, Converter={StaticResource ShownWhen}}">
+            <Border Style="{StaticResource Bar}" Padding="16,11" Margin="0,16,0,0" Visibility="{Binding NewVersion, Converter={StaticResource ShownWhen}}">
                 <DockPanel>
                     <views:Icon Kind="Update" Margin="0,0,10,0" VerticalAlignment="Center" />
                     <Button DockPanel.Dock="Right" Content="See the update" Command="{Binding RunCommand}" CommandParameter="{x:Static services:AppAction.ShowUpdate}" Margin="16,0,0,0" />

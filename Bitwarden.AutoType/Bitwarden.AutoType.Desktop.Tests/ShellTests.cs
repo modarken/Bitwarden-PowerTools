@@ -113,7 +113,7 @@ public sealed class ShellTests
     public static TheoryData<string> HomeStates =>
     [
         "ready", "first", "signed-in", "refused", "refused-empty", "busy", "off", "again", "offline", "offline-empty", "answer-unknown", "too-old", "address", "too-little",
-        "points-elsewhere", "certificate", "question", "hotkey-taken", "two", "no-logins", "notices", "backups", "long",
+        "points-elsewhere", "certificate", "question", "hotkey-taken", "two", "no-logins", "notices", "backups", "backups-lost", "long",
     ];
 
     [Theory]
@@ -170,11 +170,11 @@ public sealed class ShellTests
                 "long" => Press(HotkeyOutcome.Typed, LongTitle, LongName),
                 _ => press,
             };
-            if (name == "backups")
+            if (name is "backups" or "backups-lost")
             {
                 var nothing = new RelayCommand(() => { });
-                home.Backups = new BackupNews(OldBackups.Describe(new BackupCopyResult(["backup-1.bwbackup"], HasFailed: false, HasCopies: true), BackupCopies.UsualFolder, @"C:\Users\k.lindqvist\Documents\VaultHand old backups")
-                    .Replace(BackupCopies.UsualFolder, @"C:\Users\k.lindqvist\AppData\Local\Bitwarden.AutoType\Backups", StringComparison.Ordinal), nothing, nothing, nothing);
+                var copies = new BackupCopyResult(["backup-1.bwbackup"], HasFailed: false, HasCopies: true) { AreAllThere = true, Originals = 3 };
+                home.Backups = new BackupNews(OldBackups.Describe(name == "backups" ? copies : copies with { Lost = [@"Backups\backup-2026-11-02.bwbackup"] }, BackupCopies.UsualFolder, @"C:\Users\k.lindqvist\Documents\VaultHand old backups"), nothing, nothing, nothing);
             }
 
             Assert.Equal(name is "first" or "signed-in", home.IsFirstTime);
