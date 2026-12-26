@@ -22,9 +22,9 @@ public class BitwardenKeystrokeSequenceTests
 
     [Theory]
     [InlineData("{500}", 500)]
-    [InlineData("{1}", 1)]
-    [InlineData("{2}", 2)]
-    [InlineData("{0}", 0)]
+    [InlineData("{6}", 6)]
+    [InlineData("{DELAY=0}", 0)]
+    [InlineData("{DELAY=1}", 1)]
     [InlineData("{DELAY=1000}", 1000)]
     [InlineData("{delay=5}", 5)]
     public void NumbersArePausesAndNeverAValueOfTheLogin(string sequence, int milliseconds)
@@ -72,6 +72,23 @@ public class BitwardenKeystrokeSequenceTests
         var cipher = new Cipher { Fields = [new() { Name = "pin", Value = "1" }, new() { Name = " pin", Value = "2" }] };
 
         Assert.Equal("2", Assert.Single(Provide("{FIELD: pin}", cipher)).Character);
+    }
+
+    [Theory]
+    [InlineData("{0}", "NAME", 0)]
+    [InlineData("{1}", "USERNAME", 1)]
+    [InlineData("{2}", "PASSWORD", 2)]
+    [InlineData("{3}", "URL", 3)]
+    [InlineData("{4}", "NOTES", 4)]
+    [InlineData("{5}", "TOTP", 5)]
+    [InlineData("{ 1 }", "USERNAME", 1)]
+    [InlineData("{+1}", "USERNAME", 1)]
+    public void NumberThatWasAValueTypesNothingAndSaysWhatToWrite(string token, string name, int number)
+    {
+        var problem = $"the rule has {token}, which stood for {{{name}}} in older versions; write that, or {{DELAY={number}}} for a pause";
+
+        Assert.Equal(problem, Assert.Throws<SequenceException>(() => Provide(token + "{TAB}{PASSWORD}{ENTER}", Login)).Message);
+        Assert.Equal($"Nothing would be typed, because {problem}.", AutoTypeAuthoringValidator.ValidateSequence(token).Summary);
     }
 
     [Theory]

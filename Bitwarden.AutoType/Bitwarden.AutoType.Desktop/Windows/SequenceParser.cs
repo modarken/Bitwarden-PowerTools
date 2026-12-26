@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Bitwarden.AutoType.Desktop.Windows.Native;
 
@@ -32,13 +33,24 @@ public abstract record SequencePart
 
     /// <summary>Has the form of a placeholder, but is none.</summary>
     public sealed record Unknown(string Token) : SequencePart;
+
+    /// <summary>{0} to {5} stood for a value of the login up to version 1.4.1. As a pause it would type less without a word.</summary>
+    public sealed record OldNumber(string Token, int Number) : SequencePart;
+
+    /// <summary>What is wrong with this part, as a part of a sentence. Null when it can be typed.</summary>
+    public string? Problem => this switch
+    {
+        Unknown unknown => $"the rule has {unknown.Token}, which AutoType does not know",
+        OldNumber old => $"the rule has {old.Token}, which stood for {{{SequenceParser.GetNameOfOldNumber(old.Number)}}} in older versions; write that, or {{DELAY={old.Number}}} for a pause",
+        _ => null,
+    };
 }
 
 /// <summary>Reads the sequence of a rule. Typing and the check in the composer both use it, so they know the same names.</summary>
 /// <remarks>
 /// <code>
 /// abc                       these characters
-/// {1000} {DELAY=1000}       a pause in milliseconds
+/// {1000} {DELAY=1000}       a pause in milliseconds, from 0 to 5 only with DELAY=
 /// {ENTER} {VK13}            a key by its name or number
 /// {ENTER:1500}              held for that many milliseconds
 /// {CONTROL:DOWN}            held until {CONTROL:UP}
@@ -47,6 +59,8 @@ public abstract record SequencePart
 /// </remarks>
 public static partial class SequenceParser
 {
+    private const int OldNumbers = 6;
+
     private static readonly Dictionary<string, LoginValue> LoginValues = new(StringComparer.OrdinalIgnoreCase)
     {
         ["NAME"] = LoginValue.Name,
@@ -110,7 +124,9 @@ public static partial class SequenceParser
         foreach (Match token in TokenRegex().Matches(sequence))
         {
             AddText(sequence[next..token.Index]);
-            parts.Add(ParseToken(token.Value[1..^1]) ?? new SequencePart.Unknown(token.Value));
+            parts.Add(ParseTime(token.Value[1..^1]) is { TotalMilliseconds: < OldNumbers } number
+                ? new SequencePart.OldNumber(token.Value, (int)number.TotalMilliseconds)
+                : ParseToken(token.Value[1..^1]) ?? new SequencePart.Unknown(token.Value));
             next = token.Index + token.Length;
         }
 
@@ -125,6 +141,9 @@ public static partial class SequenceParser
             }
         }
     }
+
+    /// <summary>The names in the order in which older versions counted them.</summary>
+    internal static string GetNameOfOldNumber(int number) => LoginValues.First(value => (int)value.Value == number).Key;
 
     private static SequencePart? ParseToken(string token)
     {

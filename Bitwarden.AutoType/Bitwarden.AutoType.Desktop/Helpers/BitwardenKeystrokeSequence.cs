@@ -43,7 +43,7 @@ public sealed class BitwardenKeystrokeSequence(
             SequencePart.Login { Value: LoginValue.OneTimeCode } => [ProvideOneTimeCode(Read("one-time code", cipher.Login?.Totp))],
             SequencePart.Login login => KeystrokeSequence.FromText(GetValue(login.Value)),
             SequencePart.Field field => KeystrokeSequence.FromText(GetField(field.Name)),
-            SequencePart.Unknown unknown => throw new SequenceException($"the rule has {unknown.Token}, which AutoType does not know"),
+            { Problem: { } problem } => throw new SequenceException(problem),
             _ => throw new InvalidOperationException(),
         };
     }

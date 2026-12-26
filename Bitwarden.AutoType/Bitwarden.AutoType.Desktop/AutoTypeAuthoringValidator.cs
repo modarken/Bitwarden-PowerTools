@@ -59,13 +59,14 @@ public static class AutoTypeAuthoringValidator
             return new AutoTypeSequenceValidationResult(false, []);
         }
 
-        var unknown = SequenceParser.Parse(sequence)
-            .OfType<SequencePart.Unknown>()
-            .Select(part => $"{part.Token} is not known, so this rule would type nothing.")
+        var problems = SequenceParser.Parse(sequence)
+            .Select(part => part.Problem)
+            .OfType<string>()
+            .Select(problem => $"Nothing would be typed, because {problem}.")
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-        return new AutoTypeSequenceValidationResult(unknown.Length == 0, unknown);
+        return new AutoTypeSequenceValidationResult(problems.Length == 0, problems);
     }
 
     public static AutoTypeRuleTestResult TestDetectedWindow(AutoTypeCustomField field, string? windowTitle, string? processName, string? windowClassName)
