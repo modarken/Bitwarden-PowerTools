@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -73,7 +73,7 @@ public class BitwardenKeystrokeSequence : SpecialKeystrokeSequence
                     var totpSeed = _decryptor(cipherText);
                     if (totpSeed is string)
                     {
-                        string totpCode = TotpHelper.GenerateTotpCode(totpSeed);
+                        string totpCode = TotpHelper.GenerateTotpCode(totpSeed, DateTime.UtcNow);
 
                         var totpSequence = new KeystrokeSequence(totpCode, Configuration);
                         return totpSequence.Provide();
