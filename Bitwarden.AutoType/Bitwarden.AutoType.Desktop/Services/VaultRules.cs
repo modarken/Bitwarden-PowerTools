@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.Core.Crypto;
 using Bitwarden.Core.Models;
 using Microsoft.Extensions.Logging;
@@ -11,13 +10,11 @@ using Microsoft.Extensions.Logging;
 namespace Bitwarden.AutoType.Desktop.Services;
 
 /// <summary>The rules in a vault, and how much of it could not be used. Never stored.</summary>
-/// <param name="Logins">The logins that have a rule.</param>
 /// <param name="UnreadableEntries">Entries with a field that could not be decrypted.</param>
 /// <param name="InvalidRules">Fields with the name of a rule and a text that is none.</param>
 /// <param name="OrganizationEntries">Entries with custom fields that only the key of an organization opens.</param>
 public sealed record VaultRules(
     IReadOnlyList<CachedAutoTypeEntry> Rules,
-    IReadOnlyList<CipherDisplay> Logins,
     int UnreadableEntries,
     int InvalidRules,
     int OrganizationEntries)
@@ -50,7 +47,6 @@ public sealed record VaultRules(
     public static VaultRules Read(SyncResponse vault, byte[] accountKey, ILogger logger)
     {
         var rules = new List<CachedAutoTypeEntry>();
-        var logins = new List<CipherDisplay>();
         var broken = new List<BrokenRule>();
         var (unreadableEntries, invalidRules, organizationEntries) = (0, 0, 0);
         foreach (var cipher in vault.Ciphers ?? [])
@@ -102,12 +98,7 @@ public sealed record VaultRules(
 
                 try
                 {
-                    var rule = CreateRule(cipher, text, key);
-                    rules.Add(rule);
-                    if (rule.Field.Name is { } name && !logins.Any(login => login.Id == cipher.Id))
-                    {
-                        logins.Add(new CipherDisplay { Id = cipher.Id, Name = name, User = rule.Field.UserName });
-                    }
+                    rules.Add(CreateRule(cipher, text, key));
                 }
                 catch (Exception e)
                 {
@@ -121,7 +112,7 @@ public sealed record VaultRules(
             unreadableEntries += isReadable ? 0 : 1;
         }
 
-        return new VaultRules(rules, [.. logins.OrderBy(login => login.Name)], unreadableEntries, invalidRules, organizationEntries) { Broken = broken };
+        return new VaultRules(rules, unreadableEntries, invalidRules, organizationEntries) { Broken = broken };
 
         // The text of the exception can hold a part of the rule.
         void LogSkipped(Cipher cipher, Exception e) =>

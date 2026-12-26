@@ -20,10 +20,18 @@ public static class Ui
 
     /// <summary>Kept, because Windows calls it.</summary>
     private static readonly ThreadBody Body = Work;
+    private static readonly string DesktopName = $"autotype-tests-{Environment.ProcessId}";
     private static ThemeService? _themes;
 
     /// <summary>One test at a time: a window of another one would take the keyboard while this one lets its windows settle.</summary>
     private static readonly Lock Turn = new();
+
+    /// <summary>The name of the desktop that nobody sees, for a program that a test starts.</summary>
+    public static string GetDesktop()
+    {
+        _ = Thread.Value;
+        return DesktopName;
+    }
 
     public static void Run(Action action) => Run(() =>
     {
@@ -172,7 +180,7 @@ public static class Ui
         try
         {
             const uint AllRights = 0x01FF;
-            var desktop = CreateDesktop($"autotype-tests-{Environment.ProcessId}", null, IntPtr.Zero, 0, AllRights, IntPtr.Zero);
+            var desktop = CreateDesktop(DesktopName, null, IntPtr.Zero, 0, AllRights, IntPtr.Zero);
             if (desktop == IntPtr.Zero || !SetThreadDesktop(desktop))
             {
                 throw new System.ComponentModel.Win32Exception();

@@ -1,65 +1,45 @@
 using System;
+using System.Linq;
+using System.Windows.Interop;
+using System.Windows.Media;
 using Bitwarden.AutoType.Desktop.Helpers;
-using System.IO;
-using System.Windows;
+using Bitwarden.AutoType.Desktop.Services;
 using Velopack;
 
 namespace Bitwarden.AutoType.Desktop;
 
-/// <summary>
-/// Application entry point with Velopack integration.
-/// </summary>
 public static class Program
 {
-    /// <summary>
-    /// Application entry point.
-    /// </summary>
-    /// <remarks>
-    /// Velopack MUST be initialized before any other code runs.
-    /// This handles install, uninstall, and update hooks.
-    /// </remarks>
+    /// <summary>After a restart as administrator the old one needs a moment to end.</summary>
+    private static readonly TimeSpan WaitAfterRestart = TimeSpan.FromSeconds(15);
+
     [STAThread]
     public static int Main(string[] args)
     {
-        // Velopack initialization - MUST be first!
-        // This handles:
-        // - First-run after install (creating shortcuts, etc.)
-        // - Uninstall cleanup
-        // - Update application (applying updates)
-        // If running in a Velopack context, this may exit the app early
-        VelopackApp.Build()
-            .OnFirstRun(v => OnFirstRun(v))
-            .Run();
+        // Has to come before everything else. During an installation or an update it may end the program here.
+        VelopackApp.Build().Run();
 
         if (!TestCopy.TryApply(args))
         {
             return 2;
         }
 
-        // Normal WPF startup
-        App app;
-        try
+        if (TestCopy.IsActive)
         {
-            app = new App();
+            // It may run beside other tests that need the graphics card.
+            RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+
+        using var copy = SingleCopy.TryStart(App.GetSettingsFolder(), args.Contains(AdminRestart.Switch) ? WaitAfterRestart : TimeSpan.Zero);
+        if (copy is null)
         {
-            MessageBox.Show($"AutoType could not start, because Windows did not let it read or write its settings ({e.GetType().Name}). Start it again in a moment.", "Bitwarden AutoType");
+            // The one that runs opens its window.
             return 0;
         }
 
+        var app = new App(copy);
         app.InitializeComponent();
         ThemeService.Follow(app);
         return app.Run();
-    }
-
-    /// <summary>
-    /// Called on first run after installation.
-    /// </summary>
-    private static void OnFirstRun(SemanticVersion version)
-    {
-        // Optional: Show welcome message, open documentation, etc.
-        // For now, we just let the app start normally
-        System.Diagnostics.Debug.WriteLine($"First run after install: v{version}");
     }
 }

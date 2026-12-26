@@ -1,7 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Linq;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -64,8 +61,7 @@ public record CompiledTargetMatcher(
 /// </summary>
 public record CachedAutoTypeEntry(AutoTypeCustomField Field, CompiledTargetMatcher Matcher, Cipher Cipher);
 
-[INotifyPropertyChanged]
-public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
+public partial class AutoTypeViewModel : ObservableObject, IDisposable, IHotkeyOptions
 {
     private readonly ILogger<AutoTypeViewModel> _logger;
     private readonly HotkeyService _hotkeyService;
@@ -93,60 +89,6 @@ public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
     public PlaceMemory Places { get; }
 
     #region Bound
-
-    [ObservableProperty]
-    private bool _isPinned;
-
-    [RelayCommand]
-    public void TogglePin()
-    {
-        IsPinned = !IsPinned;
-    }
-
-    /// <summary>The state of the connection and the reason, for the view.</summary>
-    [ObservableProperty]
-    private SyncStatus _syncStatus;
-
-    [ObservableProperty]
-    private ObservableCollection<CipherDisplay>? _filteredCiphers;
-
-    [ObservableProperty]
-    private string? _filterSearchText;
-
-    void OnFilterSearchTextChanged()
-    {
-        OnFilterSearchTextChanged(FilterSearchText);
-    }
-
-    partial void OnFilterSearchTextChanged(string? value)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            if (Ciphers is null)
-            {
-                FilteredCiphers = null;
-                return;
-            }
-
-            FilteredCiphers = new ObservableCollection<CipherDisplay>(Ciphers);
-        }
-        else
-        {
-            if (Ciphers is null)
-            {
-                FilteredCiphers = null;
-                return;
-            }
-
-            FilteredCiphers = new ObservableCollection<CipherDisplay>(
-                Ciphers.Where(c => c?.Name is not null && c.Name.Contains(value, StringComparison.OrdinalIgnoreCase)));
-        }
-
-        OnPropertyChanged(nameof(FilteredCiphers));
-    }
-
-    [ObservableProperty]
-    private ObservableCollection<CipherDisplay>? _ciphers;
 
     /// <summary>What of the vault could not be used, or null.</summary>
     [ObservableProperty]
@@ -206,8 +148,6 @@ public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
         _autoTypeSettings = autoTypeSettings;
         _save = save;
         _state = state;
-        _syncStatus = bitwardenService.Status;
-        _bitwardenService.StatusChanged += OnSyncStatusChanged;
 
         if (_autoTypeSettings.AutoTypeOnOff is null)
         {
@@ -221,11 +161,6 @@ public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
         Task.Run(() => InitializeRegexListAsync()); // Run the method asynchronously
         _hotkeyService.RegisterOnHotKeyAction(OnHotKeyHandler);
         _state.StateChanged += OnConfigurationStateChanged;
-    }
-
-    private void OnSyncStatusChanged(object? sender, SyncStatus status)
-    {
-        SyncStatus = status;
     }
 
     #region Database Management
@@ -242,11 +177,7 @@ public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
     {
         _vault = null;
         _runner.ForgetLastRun();
-        Ciphers = null;
-        FilteredCiphers = null;
         VaultNotice = null;
-        OnPropertyChanged(nameof(Ciphers));
-        OnPropertyChanged(nameof(FilteredCiphers));
         VaultChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -277,7 +208,6 @@ public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
             ?? throw new InvalidOperationException("Unable to get decryption key from configuration");
 
         var vault = VaultRules.Read(syncResponse, accountKey, _logger);
-        Ciphers = vault.Logins.Count > 0 ? new ObservableCollection<CipherDisplay>(vault.Logins) : null;
         var index = LoginIndex.Create(syncResponse.Ciphers ?? [], cipher =>
         {
             var key = VaultRules.GetKey(cipher, accountKey);
@@ -285,7 +215,6 @@ public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
         });
         _vault = new HotkeyVault(vault.Rules, index, accountKey) { BrokenRules = vault.Broken };
         VaultNotice = vault.Notice;
-        OnFilterSearchTextChanged(FilterSearchText);
         VaultChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -306,7 +235,6 @@ public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
     public void Dispose()
     {
         _state.StateChanged -= OnConfigurationStateChanged;
-        _bitwardenService.StatusChanged -= OnSyncStatusChanged;
     }
 
     #endregion IDisposable

@@ -24,6 +24,9 @@ public sealed partial class AccountViewModel : PageViewModel
     /// <summary>The sign-in stopped at a question, so a yes goes on with it.</summary>
     private bool _waitsForAnswer;
 
+    /// <summary>The last thing the user did here was to sign out.</summary>
+    private bool _isSigningOut;
+
     /// <summary>The user asked for the fields although there is a sign-in.</summary>
     [ObservableProperty]
     private bool _isChanging;
@@ -90,6 +93,9 @@ public sealed partial class AccountViewModel : PageViewModel
 
     public string? FailureAdvice => Failure is null ? null : Account.Failure!.Split("\n\n", 2).ElementAtOrDefault(1);
 
+    /// <summary>The sign-out left something behind, because a file was in use.</summary>
+    public bool CanSignOutAgain => Failure is not null && !IsSignedIn && _isSigningOut;
+
     /// <summary>What the server has said since then, when there is something to do about it.</summary>
     public string? Problem => ShowsAccount && !HasQuestion && Failure is null && Sync.NeedsAttention ? Sync.Message : null;
 
@@ -149,6 +155,7 @@ public sealed partial class AccountViewModel : PageViewModel
         }
 
         IsBusy = true;
+        _isSigningOut = false;
         base.Refresh();
         try
         {
@@ -199,7 +206,7 @@ public sealed partial class AccountViewModel : PageViewModel
     [RelayCommand]
     private void AskSignOut()
     {
-        _ask(new ConfirmQuestion("Sign out?", $"{AppName.Short} forgets the sign-in and the vault key on this PC. Your vault on the server stays as it is. To type again you have to sign in.", "Sign out", SignOut));
+        _ask(new ConfirmQuestion("Sign out?", $"{AppName.Short} forgets the sign-in and the vault key on this PC. It also deletes files with an old sign-in that it could not read. Your vault on the server stays as it is. To type again you have to sign in.", "Sign out", SignOut));
     }
 
     [RelayCommand]
@@ -209,8 +216,10 @@ public sealed partial class AccountViewModel : PageViewModel
             $"Do this only when you gave your server a certificate of your own. {AppName.Short} also forgets the sign-in and the vault key on this PC. When you sign in again, it shows you the new certificate and asks.", "Forget and sign out", SignOut));
     }
 
+    [RelayCommand]
     private void SignOut()
     {
+        _isSigningOut = true;
         Account.ClearStoredAuthorization();
         IsChanging = false;
         base.Refresh();

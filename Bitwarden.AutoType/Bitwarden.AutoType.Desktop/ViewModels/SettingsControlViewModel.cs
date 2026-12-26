@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
@@ -12,8 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.AutoType.Desktop;
 
-[INotifyPropertyChanged]
-public partial class SettingsControlViewModel
+public partial class SettingsControlViewModel : ObservableObject
 {
     private readonly ILogger<SettingsControlViewModel>? _logger;
 
@@ -63,25 +61,10 @@ public partial class SettingsControlViewModel
     private AuthorizationInputMode _authorizationInputMode;
 
     [ObservableProperty]
-    private bool _isAuthorizationInputVisible;
-
-    [ObservableProperty]
-    private bool _isApiKeyInputVisible;
-
-    [ObservableProperty]
-    private bool _isPasswordInputVisible;
-
-    [ObservableProperty]
     private bool _canStartAuthorization;
 
     [ObservableProperty]
     private bool _canClearStoredAuthorization;
-
-    [ObservableProperty]
-    private string _authorizationStatusText = "Status: Not authorized";
-
-    [ObservableProperty]
-    private string _authorizationMethodText = "Authorization path: Not set";
 
     [ObservableProperty]
     private string _authorizationDetailText = "Save your account settings before authorizing this device.";
@@ -98,22 +81,6 @@ public partial class SettingsControlViewModel
     private readonly Action<BitwardenClientConfiguration>? _save;
     private readonly BitwardenService? _bitwardenService;
     private readonly StateController<AutoTypeConfigurationStates> _state;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="SettingsControlViewModel"/> class.
-    ///
-    /// This is only for WPF
-    ///
-    /// </summary>
-    public SettingsControlViewModel()
-    {
-        _logger = null;
-        _bitwardenClientConfiguration = default;
-        _save = default;
-        _bitwardenService = default;
-        _state = new StateController<AutoTypeConfigurationStates>();
-        AuthorizationInputMode = AuthorizationInputMode.None;
-    }
 
     public SettingsControlViewModel(ILogger<SettingsControlViewModel> logger,
         BitwardenClientConfiguration bitwardenClientConfiguration,
@@ -142,22 +109,12 @@ public partial class SettingsControlViewModel
         RefreshAuthorizationState();
     }
 
-    partial void OnAuthorizationInputModeChanged(AuthorizationInputMode value)
-    {
-        IsApiKeyInputVisible = value == AuthorizationInputMode.ApiKey;
-        IsPasswordInputVisible = value == AuthorizationInputMode.Password;
-        IsAuthorizationInputVisible = value != AuthorizationInputMode.None;
-    }
-
     private bool HasUnsavedAccount => BitwardenClientConfiguration is not null
         && (BaseAddress != BitwardenClientConfiguration.base_address || Email != BitwardenClientConfiguration.email);
 
     private void RefreshAuthorizationState()
     {
-        var snapshot = AuthorizationStateHelper.GetSnapshot(BitwardenClientConfiguration, SyncStatus);
-        AuthorizationStatusText = snapshot.StatusText;
-        AuthorizationMethodText = snapshot.MethodText;
-        AuthorizationDetailText = _authorizationFailure ?? snapshot.DetailText;
+        AuthorizationDetailText = _authorizationFailure ?? AuthorizationStateHelper.GetDetail(BitwardenClientConfiguration, SyncStatus);
         CanStartAuthorization = BitwardenClientConfiguration?.HasSavedSettings() == true && !HasUnsavedAccount;
         CanClearStoredAuthorization = BitwardenClientConfiguration is not null
             && (!BitwardenClientConfiguration.encryption_key.IsNullOrEmpty()
@@ -259,23 +216,6 @@ public partial class SettingsControlViewModel
         _state.SetState(BitwardenClientConfiguration is not null && BitwardenClientConfiguration.Validate()
             ? AutoTypeConfigurationStates.Configured
             : AutoTypeConfigurationStates.NotConfigured);
-    }
-
-    [RelayCommand]
-    public void OpenStartupAppsSettings()
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "ms-settings:startupapps",
-                UseShellExecute = true
-            });
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogError(ex, "Unable to open Windows Startup Apps settings.");
-        }
     }
 
     [RelayCommand]

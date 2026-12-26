@@ -113,7 +113,7 @@ public class AuthorizationStateHelperTests
     }
 
     [Fact]
-    public void GetSnapshotReportsReauthorizationRequiredWhenInvalidated()
+    public void DetailSaysReauthorizationRequiredWhenInvalidated()
     {
         var configuration = CreateBaseConfiguration();
         configuration.client_id = "client-id";
@@ -122,12 +122,8 @@ public class AuthorizationStateHelperTests
         configuration.authorization_invalidated = true;
         configuration.authorization_invalidated_reason = "Account security settings changed.";
 
-        var snapshot = AuthorizationStateHelper.GetSnapshot(configuration);
-
-        Assert.Equal(AuthorizationStatus.ReauthorizationRequired, snapshot.Status);
-        Assert.Equal("Status: Re-authorization required", snapshot.StatusText);
-        Assert.Equal("Authorization path: API key + master password", snapshot.MethodText);
-        Assert.Equal("Account security settings changed.", snapshot.DetailText);
+        Assert.Equal(AuthorizationStatus.ReauthorizationRequired, AuthorizationStateHelper.GetStatus(configuration));
+        Assert.Equal("Account security settings changed.", AuthorizationStateHelper.GetDetail(configuration));
     }
 
     [Fact]

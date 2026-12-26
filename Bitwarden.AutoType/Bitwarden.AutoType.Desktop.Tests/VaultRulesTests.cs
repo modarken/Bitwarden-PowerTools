@@ -22,7 +22,7 @@ public class VaultRulesTests
         var vault = Read(CreateEntry("b", Rule, Rule), CreateEntry("a", Rule), new Cipher { Id = "c", Name = Encrypt("c") });
 
         Assert.Equal(["b", "b", "a"], vault.Rules.Select(rule => rule.Field.Name));
-        Assert.Equal([("a", "user of a"), ("b", "user of b")], vault.Logins.Select(login => (login.Name, login.User)));
+        Assert.Equal([("b", "user of b"), ("b", "user of b"), ("a", "user of a")], vault.Rules.Select(rule => (rule.Field.Name, rule.Field.UserName)));
         Assert.Null(vault.Notice);
     }
 

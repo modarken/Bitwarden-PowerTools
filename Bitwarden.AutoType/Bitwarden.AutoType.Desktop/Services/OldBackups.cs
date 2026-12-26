@@ -20,13 +20,25 @@ public static class OldBackups
         if (!settings.HadBackups && WereUsed(backups, GetFolder(backups)))
         {
             settings.HadBackups = true;
-            save(settings);
+            TrySave(() => save(settings));
         }
 
         if (backups.ScheduledBackupEnabled)
         {
             backups.ScheduledBackupEnabled = false;
-            saveBackups(backups);
+            TrySave(() => saveBackups(backups));
+        }
+    }
+
+    private static void TrySave(Action save)
+    {
+        try
+        {
+            save();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Another program uses the file at this moment.
         }
     }
 

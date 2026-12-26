@@ -162,16 +162,21 @@ public sealed class SettingsFileTests : IDisposable
         File.WriteAllText(_path, "{");
         var file = Create();
         var (service, settings) = CreateSettings(file, file.Load());
+        var account = new AccountViewModel(new AppState(TimeProvider.System, AppStatusTests.Good), _ => { }, settings, _ => { });
         using (service)
         {
             using (File.OpenRead(Directory.GetFiles(_folder, "*.unreadable-*").Single()))
             {
-                settings.ClearStoredAuthorization();
+                account.SignOutCommand.Execute(null);
                 Assert.Contains("could not be deleted", settings.AuthorizationDetailText);
                 Assert.True(settings.CanClearStoredAuthorization);
+
+                // There is no button to sign out any more, so the message has one.
+                Assert.Equal((settings.AuthorizationDetailText, true, true), (account.Failure, account.CanSignOutAgain, account.ShowsForm));
             }
 
-            settings.ClearStoredAuthorization();
+            account.SignOutCommand.Execute(null);
+            Assert.Equal((null, false), (account.Failure, account.CanSignOutAgain));
             Assert.DoesNotContain("could not be deleted", settings.AuthorizationDetailText);
             Assert.False(settings.CanClearStoredAuthorization);
         }

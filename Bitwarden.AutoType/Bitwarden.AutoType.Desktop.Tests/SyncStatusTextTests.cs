@@ -32,9 +32,7 @@ public class SyncStatusTextTests
     {
         var status = new SyncStatus(SyncState.Stopped, BitwardenFailureKind.UnsupportedEncryption, "The reason.");
 
-        var snapshot = AuthorizationStateHelper.GetSnapshot(Authorized, status);
-
-        Assert.Equal(("Status: Sign-in stopped", "The reason."), (snapshot.StatusText, snapshot.DetailText));
+        Assert.Equal("The reason.", AuthorizationStateHelper.GetDetail(Authorized, status));
     }
 
     [Theory]
@@ -43,16 +41,8 @@ public class SyncStatusTextTests
     [InlineData(SyncState.Retrying, 2)]
     public void SettingsStayAsTheyWereWithoutALastingProblem(SyncState state, int failures)
     {
-        var snapshot = AuthorizationStateHelper.GetSnapshot(Authorized, new SyncStatus(state, Message: "x", ConsecutiveFailures: failures));
+        var detail = AuthorizationStateHelper.GetDetail(Authorized, new SyncStatus(state, Message: "x", ConsecutiveFailures: failures));
 
-        Assert.Equal("Status: Authorized", snapshot.StatusText);
-    }
-
-    [Fact]
-    public void FailedManualSyncExplainsTheReason()
-    {
-        var failure = OperationFailureFormatter.Format("Sync failed", new BitwardenRequestException(BitwardenFailureKind.ServerUnavailable));
-
-        Assert.Equal(("Sync failed", "The server has a problem at the moment."), (failure.Summary, failure.Detail));
+        Assert.Equal("Stored authorization is available for sync and auto-type.", detail);
     }
 }

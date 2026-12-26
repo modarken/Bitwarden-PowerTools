@@ -919,18 +919,18 @@ public class BitwardenService : WPFBackgroundService
         }
         catch (IOException)
         {
-            return "The sign-in was not cleared, because Windows does not let AutoType write its settings. It would be back after the next start. Choose Clear Stored Authorization again in a moment.";
+            return $"The sign-in was not cleared, because Windows does not let {AppName.Short} write its settings. It would be back after the next start. Try again in a moment.";
         }
 
         var isDeleted = _settingsFile?.DeleteUnreadableFiles() != false;
         if (_settingsFile?.HasOldVersion == true)
         {
-            return "The sign-in was not cleared from every file, because another program uses one of them. AutoType does not use it any more and clears it at the next start. Or choose Clear Stored Authorization again in a moment.";
+            return $"The sign-in was not cleared from every file, because another program uses one of them. {AppName.Short} does not use it any more and clears it at the next start. Or try again in a moment.";
         }
 
         return isDeleted
             ? null
-            : "An unreadable file that can hold an old sign-in could not be deleted, because another program uses it. Choose Clear Stored Authorization again in a moment.";
+            : "An unreadable file that can hold an old sign-in could not be deleted, because another program uses it. Try again in a moment.";
     }
 
     /// <summary>Whether a file is left that can hold an old sign-in.</summary>
