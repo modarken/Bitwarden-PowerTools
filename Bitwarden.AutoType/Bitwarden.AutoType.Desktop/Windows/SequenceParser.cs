@@ -129,22 +129,24 @@ public static partial class SequenceParser
     private static SequencePart? ParseToken(string token)
     {
         // Numbers come first, and names are looked up as names only: a number must never stand for a value of the login.
+        // Spaces and a plus sign do no harm.
         const string Delay = "DELAY=";
-        if (ParseTime(token.StartsWith(Delay, StringComparison.OrdinalIgnoreCase) ? token[Delay.Length..] : token) is { } pause)
+        if (ParseTime(token.TrimStart().StartsWith(Delay, StringComparison.OrdinalIgnoreCase) ? token.TrimStart()[Delay.Length..] : token) is { } pause)
         {
             return new SequencePart.Pause(pause);
         }
 
-        if (LoginValues.TryGetValue(token, out var value))
+        if (LoginValues.TryGetValue(token.Trim(), out var value))
         {
             return new SequencePart.Login(value);
         }
 
         var colon = token.IndexOf(':');
-        var name = colon < 0 ? token : token[..colon];
+        var name = (colon < 0 ? token : token[..colon]).Trim();
         var option = colon < 0 ? null : token[(colon + 1)..];
         if (name.Equals("FIELD", StringComparison.OrdinalIgnoreCase) || name.Equals("CUSTOM", StringComparison.OrdinalIgnoreCase))
         {
+            // A space can belong to the name of a field.
             return string.IsNullOrWhiteSpace(option) ? null : new SequencePart.Field(option);
         }
 
@@ -169,7 +171,7 @@ public static partial class SequenceParser
         }
 
         return name.StartsWith("VK", StringComparison.OrdinalIgnoreCase)
-            && byte.TryParse(name[2..], NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            && byte.TryParse(name[2..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
             && number > 0
                 ? number
                 : null;
@@ -177,9 +179,9 @@ public static partial class SequenceParser
 
     private static EmulatedKeystroke? ParseOption(string? option)
     {
-        return option?.ToUpperInvariant() switch
+        return option?.Trim().ToUpperInvariant() switch
         {
-            null or "PRESS" => new EmulatedKeystroke(),
+            null or "" or "PRESS" => new EmulatedKeystroke(),
             "DOWN" => new EmulatedKeystroke { DirectionType = EmulatedKeystrokeTypes.Down },
             "UP" => new EmulatedKeystroke { DirectionType = EmulatedKeystrokeTypes.Up },
             _ => ParseTime(option) is { } time ? new EmulatedKeystroke { PressTime = time } : null,
@@ -188,7 +190,7 @@ public static partial class SequenceParser
 
     private static TimeSpan? ParseTime(string text)
     {
-        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var milliseconds)
+        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var milliseconds) && milliseconds >= 0
             ? TimeSpan.FromMilliseconds(milliseconds)
             : null;
     }

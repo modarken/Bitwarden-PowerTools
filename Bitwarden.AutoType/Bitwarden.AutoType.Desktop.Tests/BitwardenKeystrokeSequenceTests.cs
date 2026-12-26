@@ -22,6 +22,7 @@ public class BitwardenKeystrokeSequenceTests
 
     [Theory]
     [InlineData("{500}", 500)]
+    [InlineData("{1}", 1)]
     [InlineData("{2}", 2)]
     [InlineData("{0}", 0)]
     [InlineData("{DELAY=1000}", 1000)]
@@ -44,6 +45,33 @@ public class BitwardenKeystrokeSequenceTests
 
         Assert.Equal((byte)VirtualKeys.Return, item.VirtualKey);
         Assert.Equal((type, milliseconds), (item.DirectionType, (int?)item.PressTime?.TotalMilliseconds));
+    }
+
+    [Theory]
+    [InlineData("{ USERNAME }", "{USERNAME}")]
+    [InlineData("{PASSWORD }", "{PASSWORD}")]
+    [InlineData("{ TAB }", "{TAB}")]
+    [InlineData("{TAB: 500}", "{TAB:500}")]
+    [InlineData("{TAB:500 }", "{TAB:500}")]
+    [InlineData("{TAB:+50}", "{TAB:50}")]
+    [InlineData("{SHIFT: down}", "{SHIFT:DOWN}")]
+    [InlineData("{VK 13}", "{VK13}")]
+    [InlineData("{ENTER:}", "{ENTER}")]
+    [InlineData("{ 500 }", "{500}")]
+    [InlineData("{+500}", "{500}")]
+    [InlineData("{ DELAY= 500}", "{DELAY=500}")]
+    public void HarmlessSpellingsMeanTheSame(string sequence, string clean)
+    {
+        Assert.Equal(Provide(clean, Login), Provide(sequence, Login));
+        Assert.True(AutoTypeAuthoringValidator.ValidateSequence(sequence).IsValid);
+    }
+
+    [Fact]
+    public void SpacesInTheNameOfAFieldCount()
+    {
+        var cipher = new Cipher { Fields = [new() { Name = "pin", Value = "1" }, new() { Name = " pin", Value = "2" }] };
+
+        Assert.Equal("2", Assert.Single(Provide("{FIELD: pin}", cipher)).Character);
     }
 
     [Theory]
