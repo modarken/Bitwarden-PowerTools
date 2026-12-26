@@ -59,6 +59,7 @@ public static class Ui
                 }
 
                 CheckText(sheet, sheet, $"{name}, {look}");
+                CheckColors(sheet, look, name);
                 if (Environment.GetEnvironmentVariable("AUTOTYPE_PICTURES") is { Length: > 0 } folder)
                 {
                     Save(sheet, scale, Path.Combine(folder, $"{name}-{look}.png".ToLowerInvariant()));
@@ -101,6 +102,16 @@ public static class Ui
             var bounds = text.TransformToAncestor(sheet).TransformBounds(new Rect(text.RenderSize));
             Xunit.Assert.True(isScrolled || whole.Contains(bounds), $"“{text.Text}” reaches over the edge in {name}: {bounds}");
             Xunit.Assert.True(isScrolled || text.TextTrimming != TextTrimming.None || text.DesiredSize.Height <= text.ActualHeight + text.Margin.Top + text.Margin.Bottom + 1, $"“{text.Text}” is cut off in {name}.");
+        }
+    }
+
+    /// <summary>A control of WPF that brings its own black text is easy to miss in the light look.</summary>
+    private static void CheckColors(DependencyObject root, Look look, string name)
+    {
+        var colors = ThemeService.Load(look).Values.OfType<SolidColorBrush>().Select(brush => brush.Color).ToHashSet();
+        foreach (var text in Find<TextBlock>(root).Where(text => text.IsVisible && text.ActualWidth > 0))
+        {
+            Xunit.Assert.True(text.Foreground is SolidColorBrush brush && colors.Contains(brush.Color), $"“{text.Text}” has a color of its own in {name}, {look}.");
         }
     }
 

@@ -67,6 +67,20 @@ public class PopupWindow : AppWindow
         SetPosition(corner.X, corner.Y);
     }
 
+    /// <summary>Moves the window up or to the left when it has grown over the edge of its screen.</summary>
+    protected void KeepOnScreen()
+    {
+        if (IsVisible && WindowsDLLs.GetWindowRect(Handle, out var bounds))
+        {
+            var now = bounds.ToInt32Rect();
+            var corner = Screens.KeepInside(Screens.Find(Handle).WorkArea, now);
+            if (corner != (now.X, now.Y))
+            {
+                SetPosition(corner.X, corner.Y);
+            }
+        }
+    }
+
     private void SetPosition(int x, int y)
     {
         WindowsDLLs.SetWindowPos(Handle, WindowsConstants.HWND_TOPMOST, x, y, 0, 0, WindowsConstants.SWP_NOSIZE | WindowsConstants.SWP_NOACTIVATE);

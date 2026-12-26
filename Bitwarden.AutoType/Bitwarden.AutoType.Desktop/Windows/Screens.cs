@@ -54,6 +54,11 @@ public static class Screens
             KeepInside(screen.WorkArea.Y + screen.WorkArea.Height - height - distance, height, screen.WorkArea.Y, screen.WorkArea.Height));
     }
 
+    public static (int X, int Y) KeepInside(Int32Rect workArea, Int32Rect window)
+    {
+        return (KeepInside(window.X, window.Width, workArea.X, workArea.Width), KeepInside(window.Y, window.Height, workArea.Y, workArea.Height));
+    }
+
     /// <summary>What does not fit starts at the top or left, so that its beginning can be read.</summary>
     private static int KeepInside(int start, int length, int areaStart, int areaLength)
     {

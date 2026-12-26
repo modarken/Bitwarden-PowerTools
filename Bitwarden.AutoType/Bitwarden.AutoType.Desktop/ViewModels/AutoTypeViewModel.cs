@@ -79,6 +79,7 @@ public partial class AutoTypeViewModel : IDisposable
     private List<CachedAutoTypeEntry>? _regexLookup;
 
     private readonly IWindowInspector _windows;
+    private readonly IPicker _picker;
 
     /// <summary>What came out of a press of the hotkey. A press that starts nothing on purpose is not told.</summary>
     public event EventHandler<HotkeyResult>? HotkeyHandled;
@@ -178,10 +179,12 @@ public partial class AutoTypeViewModel : IDisposable
         Action<AutoTypeSettings> save,
         StateController<AutoTypeConfigurationStates> state,
         AutoTyper autoTyper,
-        IWindowInspector? windows = null)
+        IWindowInspector? windows = null,
+        IPicker? picker = null)
     {
         _autoTyper = autoTyper;
         _windows = windows ?? new WindowInspector();
+        _picker = picker ?? new ScreenPicker();
         _logger = logger;
         _hotkeyService = hotkeyService;
         _bitwardenService = bitwardenService;
@@ -363,6 +366,7 @@ public partial class AutoTypeViewModel : IDisposable
         using var run = _autoTyper.TryStartRun();
         if (run is null)
         {
+            _picker.BringToFront();
             return;
         }
 
@@ -410,17 +414,43 @@ public partial class AutoTypeViewModel : IDisposable
             return new HotkeyResult(HotkeyOutcome.NoMatch, target, title);
         }
 
-        var chosen = matches.Count == 1 ? matches[0] : LetUserChoose(matches);
-        return chosen is null ? null : await TypeAsync(chosen, target, title);
+        if (matches.Count == 1)
+        {
+            return await TypeAsync(matches[0], matches[0].Field.Sequence!, target, title);
+        }
+
+        var known = matches.ConvertAll(match => new PickerRow(Describe(match), LoginOrigin.Rule, match.Field.Sequence ?? ""));
+        var request = new PickerRequest(title, facts.Program, known, [], known)
+        {
+            SearchedWords = $"these {known.Count} logins",
+            SearchedHeading = "Fit this window",
+        };
+        return await _picker.ChooseAsync(request, target) is { } choice
+            ? await TypeAsync(matches[known.FindIndex(row => ReferenceEquals(row, choice.Row))], GetSequence(choice), target, title)
+            : null;
     }
 
-    private static CachedAutoTypeEntry? LetUserChoose(List<CachedAutoTypeEntry> matches)
+    private static LoginInfo Describe(CachedAutoTypeEntry entry)
     {
-        var matchSelectionWindow = new MatchSelectionWindow(matches);
-        return matchSelectionWindow.ShowDialog() == true ? matchSelectionWindow.SelectedMatch : null;
+        return new LoginInfo(entry.Cipher.Id ?? "", entry.Field.Name ?? "", entry.Field.UserName ?? "")
+        {
+            AsksForMasterPassword = entry.Cipher.Reprompt == 1,
+            HasPassword = entry.Cipher.Login?.Password is not null,
+            HasCode = entry.Cipher.Login?.Totp is not null,
+        };
     }
 
-    private async Task<HotkeyResult> TypeAsync(CachedAutoTypeEntry match, TargetWindow target, string title)
+    /// <summary>A single piece never presses Enter.</summary>
+    private static string GetSequence(PickerChoice choice) => choice.Piece.Kind switch
+    {
+        PieceKind.UserName => "{USERNAME}",
+        PieceKind.Password => "{PASSWORD}",
+        PieceKind.Code => "{TOTP}",
+        PieceKind.All => choice.Row.Sequence,
+        _ => throw new NotSupportedException(),
+    };
+
+    private async Task<HotkeyResult> TypeAsync(CachedAutoTypeEntry match, string typed, TargetWindow target, string title)
     {
         var decryptionKey = _bitwardenService.GetEncryptionKey();
 
@@ -430,7 +460,7 @@ public partial class AutoTypeViewModel : IDisposable
             PressKeyTime = TimeSpan.FromMilliseconds(15)
         };
 
-        BitwardenKeystrokeSequence sequence = new(match.Field.Sequence!, config, match.Cipher,
+        BitwardenKeystrokeSequence sequence = new(typed, config, match.Cipher,
             s => BitwardenCrypto.DecryptEntry(s, decryptionKey!, true));
 
         var result = await _autoTyper.TypeAsync(target, title, sequence);
