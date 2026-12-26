@@ -207,6 +207,16 @@ public class BitwardenKeystrokeSequenceTests
         Assert.Throws<SequenceException>(() => new BitwardenKeystrokeSequence(sequence, null, new Cipher(), text => text).Provide());
     }
 
+    /// <summary>The first run in a program has no Enter, and a line break at the end of a password would be one.</summary>
+    [Fact]
+    public void ALineBreakAtTheEndOfAValueIsNotTyped()
+    {
+        var cipher = new Cipher { Login = new() { Username = "u\n", Password = "\r\n" }, Fields = [new() { Name = "pin", Value = "7\r\n" }] };
+        Assert.Equal("u", Assert.Single(Provide("{USERNAME}", cipher)).Character);
+        Assert.Equal("7", Assert.Single(Provide("{FIELD:pin}", cipher)).Character);
+        Assert.Equal("the login has no password", Assert.Throws<SequenceException>(() => Provide("{PASSWORD}", cipher)).Message);
+    }
+
     [Fact]
     public void DamagedFieldsDoNotHideTheOthers()
     {

@@ -93,7 +93,8 @@ public sealed class BitwardenKeystrokeSequence(
             throw new SequenceException($"the login has no {what}");
         }
 
-        return Decrypt(cipherText) switch
+        // A line break that was copied along would work like Enter, and nobody has asked for that.
+        return Decrypt(cipherText)?.TrimEnd('\r', '\n') switch
         {
             null => throw new SequenceException($"the {what} of the login could not be read"),
             "" => throw new SequenceException($"the login has no {what}"),
