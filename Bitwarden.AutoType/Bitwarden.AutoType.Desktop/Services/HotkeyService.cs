@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -78,7 +78,7 @@ public class HotkeyService : IDisposable
         _save(_autoTypeSettings);
     }
 
-    public void Enable()
+    public virtual void Enable()
     {
         if (_autoTypeSettings.WindowsHotKey is null)
         {
@@ -102,7 +102,7 @@ public class HotkeyService : IDisposable
         _isEnabled = true;
     }
 
-    public void Disable()
+    public virtual void Disable()
     {
         _hotKeyNew?.Dispose();
         _isActive = false;
@@ -118,7 +118,7 @@ public class HotkeyService : IDisposable
         }
     }
 
-    private void ExecuteOnHotKey(WindowsHotKey hotKey)
+    protected void ExecuteOnHotKey(WindowsHotKey hotKey)
     {
         foreach (var action in _hotKeyActions)
         {

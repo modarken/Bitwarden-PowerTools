@@ -7,19 +7,16 @@ namespace Bitwarden.AutoType.Desktop.Windows.Native;
 
 public static class WindowsAPI
 {
-    /// <summary>The window in front and its process, which is null when the window has just closed.</summary>
-    public static (TargetWindow, Process?) GetForegroundProcess()
+    /// <summary>The process of a window, or null when the window has just closed.</summary>
+    public static Process? GetProcess(TargetWindow window)
     {
-        var hWnd = WindowsDLLs.GetForegroundWindow();
-        var threadId = WindowsDLLs.GetWindowThreadProcessId(hWnd, out var processId);
-        var window = new TargetWindow(hWnd, processId, threadId);
         try
         {
-            return (window, threadId == 0 ? null : Process.GetProcessById((int)processId));
+            return window.ThreadId == 0 ? null : Process.GetProcessById((int)window.ProcessId);
         }
         catch (ArgumentException)
         {
-            return (window, null);
+            return null;
         }
     }
 

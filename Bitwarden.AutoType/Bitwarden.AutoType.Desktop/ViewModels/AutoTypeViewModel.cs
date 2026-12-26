@@ -405,12 +405,13 @@ public partial class AutoTypeViewModel : IDisposable
             return;
         }
 
-        var (target, currentProcess) = WindowsAPI.GetForegroundProcess();
+        var target = _autoTyper.Desktop.GetForeground();
+        var currentProcess = WindowsAPI.GetProcess(target);
         var currentHandle = target.Handle;
 
         if (currentProcess != null)
         {
-            string windowTitle = WindowsAPI.GetWindowTitle(currentHandle);
+            string windowTitle = _autoTyper.Desktop.GetTitle(target);
             string processName = currentProcess.ProcessName;
             string windowClassName = WindowsAPI.GetWindowClassName(currentHandle);
 

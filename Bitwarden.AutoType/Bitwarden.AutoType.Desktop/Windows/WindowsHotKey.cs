@@ -21,6 +21,10 @@ public sealed class WindowsHotKey : IDisposable
     [JsonIgnore]
     public Action<WindowsHotKey>? Action { get; set; }
 
+    /// <summary>What Windows is asked for. Without NoRepeat a held hotkey counts as pressed again and again.</summary>
+    [JsonIgnore]
+    public RegisterHotKeyModifiers RegisteredModifiers => KeyModifiers | RegisterHotKeyModifiers.NoRepeat;
+
     public WindowsHotKey(VirtualKeys key, RegisterHotKeyModifiers keyModifiers)
     {
         Key = key;
@@ -39,8 +43,7 @@ public sealed class WindowsHotKey : IDisposable
 
         App.Current.Dispatcher.Invoke(() =>
         {
-            // Without NoRepeat a held hotkey counts as pressed again and again.
-            result = WindowsDLLs.RegisterHotKey(IntPtr.Zero, ID, (uint)(KeyModifiers | RegisterHotKeyModifiers.NoRepeat), (uint)Key);
+            result = WindowsDLLs.RegisterHotKey(IntPtr.Zero, ID, (uint)RegisteredModifiers, (uint)Key);
             if (result)
             {
                 _hotKeyFilter = new ThreadMessageEventHandler(ComponentDispatcherThreadFilterMessage);

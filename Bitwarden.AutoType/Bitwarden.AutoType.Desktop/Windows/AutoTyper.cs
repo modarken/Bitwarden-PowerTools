@@ -74,6 +74,8 @@ public sealed class AutoTyper(ITypingDesktop desktop)
 
     private int _isRunning;
 
+    public ITypingDesktop Desktop => desktop;
+
     /// <summary>Starts a run, or returns null while another one is under way. Dispose it when the run is over.</summary>
     public IDisposable? TryStartRun()
     {

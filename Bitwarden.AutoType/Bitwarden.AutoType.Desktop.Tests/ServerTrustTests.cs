@@ -501,6 +501,31 @@ public sealed class ServerTrustTests : IDisposable
     }
 
     [Fact]
+    public async Task SignInBelongsToTheServerItWasMadeWithWhenTheAddressChangesMeanwhile()
+    {
+        var first = StartServer();
+        var second = StartServer();
+        var configuration = CreateConfiguration(first);
+        var service = CreateService(configuration);
+        var usual = first.Answer;
+        first.Answer = r =>
+        {
+            if (r.Path == Token)
+            {
+                service.SaveAccount(second.Address, Email);
+            }
+
+            return usual(r);
+        };
+
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.AuthorizeWithPasswordAsync(Password, null));
+
+        Assert.Equal((first.Address, second.Address), (configuration.authorization_address, configuration.base_address));
+        Assert.Equal(BitwardenFailureKind.SignInForAnotherServer, service.Status.Reason);
+        Assert.Empty(second.Requests);
+    }
+
+    [Fact]
     public async Task StoredSignInIsNotSentToAnotherServer()
     {
         var server = StartServer();
