@@ -23,7 +23,7 @@ public sealed class HotkeyNotes(NoteService notes, AdminRestart restart, Func<Sy
             HotkeyOutcome.NoMatch => new Note(Tone.Quiet, IconKind.Search, "No rule fits this window", $"Nothing was typed into {Quote(result.Title, "this window")}.",
                 [new NoteButton("Make a rule", openRules)]),
             HotkeyOutcome.Stopped when result.Typing is { } typing => Stopped(typing, result.Title),
-            HotkeyOutcome.Failed => new Note(Tone.Red, IconKind.Exclamation, "Typing stopped", "Something went wrong in AutoType. Look at the fields before you try again.", []),
+            HotkeyOutcome.Failed => new Note(Tone.Red, IconKind.Exclamation, "Typing stopped", $"Something went wrong in {AppName.Short}. Look at the fields before you try again.", []),
             _ => null,
         };
 
@@ -36,11 +36,11 @@ public sealed class HotkeyNotes(NoteService notes, AdminRestart restart, Func<Sy
     private Note NeedsAdministrator(string title, ScreenPlace place)
     {
         return new Note(Tone.Amber, IconKind.Lock, "Nothing was typed",
-            $"{Quote(title)} needs administrator rights, and AutoType does not have them. After the restart, press the hotkey again.",
+            $"{Quote(title)} needs administrator rights, and {AppName.Short} does not have them. After the restart, press the hotkey again.",
             [new NoteButton("Restart as administrator", () => _ = RestartAsync(title, place), IsMain: true), new NoteButton("Close")])
         {
             IsStrong = true,
-            Fallback = $"{Quote(title)} needs administrator rights. Click here to restart AutoType as administrator.",
+            Fallback = $"{Quote(title)} needs administrator rights. Click here to restart {AppName.Short} as administrator.",
         };
     }
 
@@ -59,8 +59,8 @@ public sealed class HotkeyNotes(NoteService notes, AdminRestart restart, Func<Sy
             return;
         }
 
-        var reason = result == AdminRestartResult.Refused ? "and you did not allow them" : "and Windows did not give them to AutoType";
-        notes.Show(new Note(Tone.Amber, IconKind.Lock, "AutoType keeps running as before",
+        var reason = result == AdminRestartResult.Refused ? "and you did not allow them" : $"and Windows did not give them to {AppName.Short}";
+        notes.Show(new Note(Tone.Amber, IconKind.Lock, $"{AppName.Short} keeps running as before",
             $"{Quote(title)} needs administrator rights, {reason}. Nothing was typed.",
             [new NoteButton("Restart as administrator", () => _ = RestartAsync(title, place)), new NoteButton("Close", IsMain: true)]) { IsStrong = true }, place);
     }
@@ -70,11 +70,11 @@ public sealed class HotkeyNotes(NoteService notes, AdminRestart restart, Func<Sy
         return status.State switch
         {
             SyncState.Connecting or SyncState.Connected => new Note(Tone.Quiet, IconKind.Sync, "One moment",
-                "AutoType is still getting your logins from the server. Press the hotkey again shortly.", []),
+                $"{AppName.Short} is still getting your logins from the server. Press the hotkey again shortly.", []),
             SyncState.NotConfigured => new Note(Tone.Red, IconKind.Exclamation, "Nothing was typed",
-                "AutoType has no logins, because you are not signed in.", [new NoteButton("Sign in", openSettings, IsMain: true)]),
+                $"{AppName.Short} has no logins, because you are not signed in.", [new NoteButton("Sign in", openSettings, IsMain: true)]),
             _ => new Note(Tone.Red, IconKind.Exclamation, "Nothing was typed",
-                $"AutoType has no logins. {status.Message}".TrimEnd(), [new NoteButton("Open the settings", openSettings, IsMain: true)]),
+                $"{AppName.Short} has no logins. {status.Message}".TrimEnd(), [new NoteButton("Open the settings", openSettings, IsMain: true)]),
         };
     }
 

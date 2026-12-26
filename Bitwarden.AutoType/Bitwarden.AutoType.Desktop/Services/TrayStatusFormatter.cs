@@ -66,11 +66,11 @@ public static class TrayStatusFormatter
     {
         return visualState switch
         {
-            TrayVisualState.Enabled => "Bitwarden AutoType - Enabled",
-            TrayVisualState.Disabled => "Bitwarden AutoType - Disabled",
-            TrayVisualState.Warning => "Bitwarden AutoType - Setup Required",
-            TrayVisualState.Error => "Bitwarden AutoType - Error",
-            _ => "Bitwarden AutoType",
+            TrayVisualState.Enabled => $"{AppName.Full} - Enabled",
+            TrayVisualState.Disabled => $"{AppName.Full} - Disabled",
+            TrayVisualState.Warning => $"{AppName.Full} - Setup Required",
+            TrayVisualState.Error => $"{AppName.Full} - Error",
+            _ => AppName.Full,
         };
     }
 

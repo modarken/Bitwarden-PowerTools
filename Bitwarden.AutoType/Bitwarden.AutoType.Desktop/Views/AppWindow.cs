@@ -12,7 +12,7 @@ public class AppWindow : Window
 {
     public AppWindow()
     {
-        Title = "Bitwarden AutoType";
+        Title = AppName.Full;
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
         FontSize = 14;
         UseLayoutRounding = true;

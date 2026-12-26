@@ -1,7 +1,7 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
+using Bitwarden.AutoType.Desktop.Windows;
+using Bitwarden.AutoType.Desktop.Windows.Native;
 
 namespace Bitwarden.AutoType.Desktop.Services;
 
@@ -9,80 +9,69 @@ namespace Bitwarden.AutoType.Desktop.Services;
 /// Says in words what a sequence types. Text that stands in the sequence itself is always called "fixed text", because
 /// people put passwords there.
 /// </summary>
-public static partial class SequenceSummary
+public static class SequenceSummary
 {
     private const string FixedText = "fixed text";
 
-    private static readonly Dictionary<string, string> Words = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<LoginValue, string> Values = new()
     {
-        ["NAME"] = "name of the login", ["USERNAME"] = "user name", ["PASSWORD"] = "password", ["URL"] = "address", ["NOTES"] = "notes", ["TOTP"] = "one-time code",
-        ["TAB"] = "Tab", ["ENTER"] = "Enter", ["SPACE"] = "Space", ["BACK"] = "Backspace", ["DELETE"] = "Delete", ["INSERT"] = "Insert", ["ESCAPE"] = "Esc",
-        ["SHIFT"] = "Shift", ["LEFTSHIFT"] = "left Shift", ["RIGHTSHIFT"] = "right Shift", ["ALT"] = "Alt", ["LEFTALT"] = "left Alt", ["RIGHTALT"] = "right Alt",
-        ["CONTROL"] = "Ctrl", ["LEFTCONTROL"] = "left Ctrl", ["RIGHTCONTROL"] = "right Ctrl", ["LEFTWINDOWS"] = "Windows key", ["RIGHTWINDOWS"] = "right Windows key",
-        ["LEFT"] = "arrow left", ["RIGHT"] = "arrow right", ["UP"] = "arrow up", ["DOWN"] = "arrow down", ["HOME"] = "Home", ["END"] = "End",
-        ["PGUP"] = "Page Up", ["PGDOWN"] = "Page Down", ["CAPSLOCK"] = "Caps Lock", ["NUMLOCK"] = "Num Lock", ["PRINTSCREEN"] = "Print Screen", ["SCROLLLOCK"] = "Scroll Lock",
+        [LoginValue.Name] = "name of the login",
+        [LoginValue.UserName] = "user name",
+        [LoginValue.Password] = "password",
+        [LoginValue.Url] = "address",
+        [LoginValue.Notes] = "notes",
+        [LoginValue.OneTimeCode] = "one-time code",
     };
 
-    [GeneratedRegex("{.*?}")]
-    private static partial Regex TokenPattern { get; }
-
-    [GeneratedRegex(@"^F([1-9]|1[0-2])$", RegexOptions.IgnoreCase)]
-    private static partial Regex FunctionKeyPattern { get; }
+    private static readonly Dictionary<VirtualKeys, string> Keys = new()
+    {
+        [VirtualKeys.Tab] = "Tab", [VirtualKeys.Return] = "Enter", [VirtualKeys.Space] = "Space", [VirtualKeys.Back] = "Backspace",
+        [VirtualKeys.Delete] = "Delete", [VirtualKeys.Insert] = "Insert", [VirtualKeys.Escape] = "Esc",
+        [VirtualKeys.Shift] = "Shift", [VirtualKeys.LeftShift] = "left Shift", [VirtualKeys.RightShift] = "right Shift",
+        [VirtualKeys.Menu] = "Alt", [VirtualKeys.LeftMenu] = "left Alt", [VirtualKeys.RightMenu] = "right Alt",
+        [VirtualKeys.Control] = "Ctrl", [VirtualKeys.LeftControl] = "left Ctrl", [VirtualKeys.RightControl] = "right Ctrl",
+        [VirtualKeys.LeftWindows] = "Windows key", [VirtualKeys.RightWindows] = "right Windows key",
+        [VirtualKeys.Left] = "arrow left", [VirtualKeys.Right] = "arrow right", [VirtualKeys.Up] = "arrow up", [VirtualKeys.Down] = "arrow down",
+        [VirtualKeys.Home] = "Home", [VirtualKeys.End] = "End", [VirtualKeys.Prior] = "Page Up", [VirtualKeys.Next] = "Page Down",
+        [VirtualKeys.CapsLock] = "Caps Lock", [VirtualKeys.NumLock] = "Num Lock", [VirtualKeys.ScrollLock] = "Scroll Lock", [VirtualKeys.Snapshot] = "Print Screen",
+    };
 
     /// <summary>One entry for each thing that is typed, in order.</summary>
     public static IReadOnlyList<string> Describe(string sequence)
     {
-        var parts = new List<string>();
-        void Add(string part)
+        var words = new List<string>();
+        foreach (var part in SequenceParser.Parse(sequence).Select(Describe))
         {
-            if (part != FixedText || parts.LastOrDefault() != FixedText)
+            if (part != FixedText || words.LastOrDefault() != FixedText)
             {
-                parts.Add(part);
+                words.Add(part);
             }
         }
 
-        var end = 0;
-        foreach (var match in TokenPattern.EnumerateMatches(sequence))
-        {
-            if (match.Index > end)
-            {
-                Add(FixedText);
-            }
-
-            Add(DescribeToken(sequence.Substring(match.Index + 1, match.Length - 2)));
-            end = match.Index + match.Length;
-        }
-
-        if (end < sequence.Length)
-        {
-            Add(FixedText);
-        }
-
-        return parts;
+        return words;
     }
 
-    private static string DescribeToken(string token)
+    private static string Describe(SequencePart part) => part switch
     {
-        var parts = token.Split(':', 2);
-        var (word, detail) = (parts[0], parts.Length == 2 ? parts[1] : null);
-        if (int.TryParse(token, out _))
+        SequencePart.Text => FixedText,
+        SequencePart.Pause => "a pause",
+        SequencePart.Login login => Values[login.Value],
+        SequencePart.Field field => $"field “{field.Name}”",
+        SequencePart.Key { Keystroke: var keystroke } => keystroke.DirectionType switch
         {
-            return "a pause";
-        }
+            EmulatedKeystrokeTypes.Down => $"hold {Describe((VirtualKeys)keystroke.VirtualKey!)}",
+            EmulatedKeystrokeTypes.Up => $"let go of {Describe((VirtualKeys)keystroke.VirtualKey!)}",
+            _ => Describe((VirtualKeys)keystroke.VirtualKey!),
+        },
 
-        if (word.Equals("FIELD", StringComparison.OrdinalIgnoreCase) || word.Equals("CUSTOM", StringComparison.OrdinalIgnoreCase))
-        {
-            return string.IsNullOrWhiteSpace(detail) ? FixedText : $"field “{detail}”";
-        }
+        // Its text is not shown, because it can be a password with braces.
+        _ => "something unknown",
+    };
 
-        var name = Words.TryGetValue(word, out var known) ? known
-            : FunctionKeyPattern.IsMatch(word) ? word.ToUpperInvariant()
-            : word.StartsWith("VK", StringComparison.OrdinalIgnoreCase) && byte.TryParse(word[2..], out _) ? "a key"
-            : null;
-
-        return name is null ? FixedText
-            : string.Equals(detail, "Down", StringComparison.OrdinalIgnoreCase) ? $"hold {name}"
-            : string.Equals(detail, "Up", StringComparison.OrdinalIgnoreCase) ? $"let go of {name}"
-            : name;
+    private static string Describe(VirtualKeys key)
+    {
+        return Keys.TryGetValue(key, out var name) ? name
+            : key is >= VirtualKeys.F1 and <= VirtualKeys.F12 ? $"F{key - VirtualKeys.F1 + 1}"
+            : "a key";
     }
 }

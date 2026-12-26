@@ -20,6 +20,27 @@ public static class WindowsAPI
         }
     }
 
+    /// <summary>Null when Windows does not tell. Unlike the main module of <see cref="Process"/>, this also works for programs with more rights.</summary>
+    public static string? GetProgramPath(uint processId)
+    {
+        var process = WindowsDLLs.OpenProcess(WindowsConstants.PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+        if (process == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            var path = new StringBuilder(32768);
+            var length = (uint)path.Capacity;
+            return WindowsDLLs.QueryFullProcessImageName(process, 0, path, ref length) && length > 0 ? path.ToString() : null;
+        }
+        finally
+        {
+            WindowsDLLs.CloseHandle(process);
+        }
+    }
+
     public static string GetWindowTitle(IntPtr hWnd)
     {
         const int maxTitleLength = 256;
@@ -189,6 +210,10 @@ public static class WindowsDLLs
     // Process and token APIs for elevation detection
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern IntPtr OpenProcess(uint processAccess, bool bInheritHandle, uint processId);
+
+    [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder path, ref uint length);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

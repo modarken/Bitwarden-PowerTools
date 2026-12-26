@@ -229,7 +229,7 @@ public class PickerTests
     [Theory]
     [InlineData(Standard, "user name, Tab, password, Enter")]
     [InlineData("secret{TAB}more secret{ENTER}", "fixed text, Tab, fixed text, Enter")]
-    [InlineData("a{UNKNOWN}b{field:}", "fixed text")]
+    [InlineData("a{my-secret}b{field:}", "fixed text, something unknown, fixed text, something unknown")]
     [InlineData("{totp}{1500}{FIELD:pin}{VK54}{f12}", "one-time code, a pause, field “pin”, a key, F12")]
     [InlineData("{SHIFT:Down}{TAB}{SHIFT:Up}{ENTER:100}", "hold Shift, Tab, let go of Shift, Enter")]
     [InlineData("", "")]

@@ -6,7 +6,8 @@ namespace Bitwarden.AutoType.Desktop.Windows;
 
 /// <param name="Program">The name of the program without its folder and without ".exe".</param>
 /// <param name="Class">The class of the window.</param>
-public sealed record WindowFacts(string Program, string Class);
+/// <param name="Path">The full path of the program, or null when Windows does not tell it.</param>
+public sealed record WindowFacts(string Program, string Class, string? Path = null);
 
 /// <summary>What a rule or a remembered place looks at. Tests put made-up windows in its place.</summary>
 public interface IWindowInspector
@@ -24,7 +25,7 @@ public sealed class WindowInspector : IWindowInspector
         using var process = WindowsAPI.GetProcess(window);
         try
         {
-            return process is null ? null : new WindowFacts(process.ProcessName, WindowsAPI.GetWindowClassName(window.Handle));
+            return process is null ? null : new WindowFacts(process.ProcessName, WindowsAPI.GetWindowClassName(window.Handle), WindowsAPI.GetProgramPath(window.ProcessId));
         }
         catch (InvalidOperationException)
         {
