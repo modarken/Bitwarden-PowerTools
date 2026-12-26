@@ -253,7 +253,7 @@ public class NotifyIconService : IDisposable, INotifier
 
         var notes = new NoteService(new NoteScreen(), this, TimeProvider.System, Later);
         var restart = new AdminRestart(AdminRestart.StartWithWindows, _app.Shutdown);
-        _hotkeyNotes = new HotkeyNotes(notes, restart, () => _bitwardenService.Status, OpenSettings, () => mainWindow.ShowTab(MainWindow.RulesTabIndex));
+        _hotkeyNotes = new HotkeyNotes(notes, _autoTypeViewModel.Places, restart, () => _bitwardenService.Status, OpenSettings, () => mainWindow.ShowTab(MainWindow.RulesTabIndex), () => _ = _autoTypeViewModel.Refresh());
         _autoTypeViewModel.HotkeyHandled += OnHotkeyHandled;
 
         if (Environment.GetCommandLineArgs().Contains(AdminRestart.Switch))

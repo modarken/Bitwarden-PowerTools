@@ -22,6 +22,7 @@ public class NoteTests
     private readonly RecordingNotifier _notifier = new();
     private readonly List<ProcessStartInfo> _started = [];
     private readonly NoteService _notes;
+    private readonly PlaceMemory _places = new();
     private readonly HotkeyNotes _hotkeyNotes;
     private readonly List<string> _opened = [];
     private SyncStatus _status = new(SyncState.Connected);
@@ -36,7 +37,7 @@ public class NoteTests
             _started.Add(program);
             return _start();
         }, () => _exits++);
-        _hotkeyNotes = new HotkeyNotes(_notes, restart, () => _status, () => _opened.Add("settings"), () => _opened.Add("rules"));
+        _hotkeyNotes = new HotkeyNotes(_notes, _places, restart, () => _status, () => _opened.Add("settings"), () => _opened.Add("rules"), () => _opened.Add("sync"));
     }
 
     private void Press(HotkeyOutcome outcome = HotkeyOutcome.NeedsAdministrator, string title = "Server Console", TypingResult? typing = null)
@@ -181,6 +182,36 @@ public class NoteTests
     }
 
     [Fact]
+    public void WhatWasJustRememberedCanBeTakenBack()
+    {
+        var place = Place.Create(@"C:\Apps\harbourvpn.exe", "Main")!;
+        _places.Remember(place, "1", "Harbour VPN", wasAll: true);
+        _hotkeyNotes.Show(new HotkeyResult(HotkeyOutcome.Typed, Window, "Harbour VPN") { NewPlace = place, LoginId = "1" });
+        Assert.Contains("knows the login for harbourvpn", _screen.Open!.Text);
+        _screen.Answer(_screen.Open.Buttons[0]);
+        Assert.Empty(_places.Places);
+
+        // Later runs say nothing.
+        var shown = _screen.Shown;
+        _hotkeyNotes.Show(new HotkeyResult(HotkeyOutcome.Typed, Window, "Harbour VPN") { LoginId = "1" });
+        Assert.Equal(shown, _screen.Shown);
+    }
+
+    [Fact]
+    public void NoteAboutTheCodeGoesWhenItIsTyped()
+    {
+        _hotkeyNotes.Show(new HotkeyResult(HotkeyOutcome.WaitingForCode, Window, "title") { Wait = TimeSpan.FromSeconds(1.7) });
+        Assert.StartsWith("The old one ends in 2 seconds.", _screen.Open!.Text);
+        _hotkeyNotes.Show(new HotkeyResult(HotkeyOutcome.Typed, Window, "title"));
+        Assert.Null(_screen.Open);
+
+        // A note about something else stays.
+        Press(HotkeyOutcome.NoMatch);
+        _hotkeyNotes.Show(new HotkeyResult(HotkeyOutcome.Typed, Window, "title"));
+        Assert.NotNull(_screen.Open);
+    }
+
+    [Fact]
     public void NormalNoteGoesAfterEightSeconds()
     {
         Press(HotkeyOutcome.NoMatch);
@@ -215,7 +246,7 @@ public class NoteTests
         Press(HotkeyOutcome.NoMatch, "Another window");
         _clock.Advance(TimeSpan.FromSeconds(6));
 
-        Assert.Equal("Nothing was typed into “Another window”.", _screen.Open!.Text);
+        Assert.Equal("The search is set to “Rules only”. Nothing was typed into “Another window”.", _screen.Open!.Text);
         _screen.Answer(_screen.Open.Buttons[0]);
         Assert.Equal(["rules"], _opened);
     }
@@ -268,6 +299,15 @@ public class NoteTests
         Keep("admin-long");
         Press(HotkeyOutcome.NoMatch, "Ledger Desk 8 - Sign in");
         Keep("no-match");
+        var newPlace = Place.Create(@"C:\Apps\harbourvpn.exe", "Main");
+        _hotkeyNotes.Show(new HotkeyResult(HotkeyOutcome.Typed, Window, "Harbour VPN") { NewPlace = newPlace, LoginId = "1" });
+        Keep("remembered");
+        _hotkeyNotes.Show(new HotkeyResult(HotkeyOutcome.WaitingForCode, Window, "Harbour VPN") { Wait = TimeSpan.FromSeconds(1.7) });
+        Keep("code");
+        _hotkeyNotes.Show(new HotkeyResult(HotkeyOutcome.CannotCheckMasterPassword, Window, "Stock Control 12") { Login = "Warehouse stock, manager" });
+        Keep("cannot");
+        _hotkeyNotes.Show(new HotkeyResult(HotkeyOutcome.TooManyWrongAnswers, Window, "Stock Control 12") { Wait = TimeSpan.FromSeconds(30) });
+        Keep("wait");
         Press(HotkeyOutcome.Stopped, "Ledger Desk 8 - Sign in", new TypingResult(TypingEnd.OtherWindow, HasTyped: true));
         Keep("stopped");
         _status = new SyncStatus(SyncState.NotConfigured);

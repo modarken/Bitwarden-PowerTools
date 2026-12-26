@@ -114,16 +114,18 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
         var known = FindKnown(situation, index);
         if (situation.Recent is { } recent)
         {
-            // The one who wrote {NEXT} into a rule asked for one part at each press.
-            if (recent.NextPress is { } press && situation.Rules.FirstOrDefault(rule => rule.Login.Id == recent.LoginId && rule.Sequence == recent.Sequence) is { } cut)
+            // The one who wrote {NEXT} into a rule asked for one part at each press. The first run in a program had no Enter.
+            var last = known.Select(login => login.Row).Where(row => row.Login.Id == recent.LoginId)
+                .OrderByDescending(row => LoginIndex.WithoutEnter(row.Sequence) == LoginIndex.WithoutEnter(recent.Sequence)).FirstOrDefault();
+            if (recent.NextPress is { } press && last is not null && LoginIndex.WithoutEnter(last.Sequence) == LoginIndex.WithoutEnter(recent.Sequence)
+                && (last.Origin == LoginOrigin.Rule || !IsShared(situation.Program)))
             {
-                return new(HotkeyStep.Type, cut, Press: press);
+                return new(HotkeyStep.Type, last, Press: press);
             }
 
-            var last = known.Select(login => login.Row).FirstOrDefault(row => row.Login.Id == recent.LoginId);
             if (last is not null)
             {
-                PickerRow[] rows = [last with { Origin = LoginOrigin.JustTyped }, .. known.Select(login => login.Row).Where(row => row.Login.Id != recent.LoginId)];
+                PickerRow[] rows = [last with { IsJustTyped = true }, .. known.Select(login => login.Row).Where(row => row.Login.Id != recent.LoginId)];
                 return new(HotkeyStep.Choose, Request: CreateRequest(situation, index, rows) with { Piece = recent.GetNextPiece(last.Login) });
             }
         }

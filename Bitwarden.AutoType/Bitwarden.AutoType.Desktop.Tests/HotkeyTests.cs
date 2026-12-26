@@ -37,7 +37,7 @@ public class HotkeyTests
         var windows = new OneProgram();
         var typer = new AutoTyper(desktop);
         using var hotkeys = new Hotkeys();
-        using var viewModel = new AutoTypeViewModel(NullLogger<AutoTypeViewModel>.Instance, hotkeys, service, new AutoTypeSettings { AutoTypeOnOff = true }, _ => { }, state, typer, windows);
+        using var viewModel = new AutoTypeViewModel(NullLogger<AutoTypeViewModel>.Instance, hotkeys, service, new AutoTypeSettings { AutoTypeOnOff = true, SearchCover = SearchCover.RulesOnly }, _ => { }, state, typer, windows);
         var results = new List<HotkeyResult>();
         viewModel.HotkeyHandled += (_, result) => results.Add(result);
         var runs = 0;
@@ -97,9 +97,10 @@ public class HotkeyTests
         using var service = new BitwardenService(NullLogger<BitwardenService>.Instance, configuration, _ => { }, state);
         var desktop = new OneWindow { Allows = true };
         var picker = new OneAnswer();
+        var proof = new OneProof();
         using var hotkeys = new Hotkeys();
         using var viewModel = new AutoTypeViewModel(NullLogger<AutoTypeViewModel>.Instance, hotkeys, service, new AutoTypeSettings { AutoTypeOnOff = true }, _ => { }, state,
-            new AutoTyper(desktop), new OneProgram(), picker);
+            new AutoTyper(desktop), new OneProgram(), picker, proof: proof);
         var results = new List<HotkeyResult>();
         viewModel.HotkeyHandled += (_, result) => results.Add(result);
 
@@ -108,6 +109,8 @@ public class HotkeyTests
             await Task.Delay(50); // until the vault is there
             hotkeys.Press();
         }
+
+        Assert.Empty(proof.Requests);
 
         // The user closed the list: nothing is typed, and there is no note about it.
         var request = Assert.Single(picker.Requests);
@@ -121,14 +124,92 @@ public class HotkeyTests
 
         results.Clear();
         picker.Answer = r => new PickerChoice(r.Known[1], Piece.Password);
+
+        // The second login is marked in Bitwarden, so it asks, although a rule names it.
+        proof.Answer = Proof.Refused;
+        hotkeys.Press();
+        Assert.Empty(results);
+        proof.Answer = Proof.CannotCheck;
+        hotkeys.Press();
+        Assert.Equal(HotkeyOutcome.CannotCheckMasterPassword, Assert.Single(results).Outcome);
+        Assert.Empty(desktop.Typed);
+        Assert.Equal(new ProofRequest("Second", "program", "title", IsMarked: true), proof.Requests[^1]);
+
+        results.Clear();
+        proof.Answer = Proof.Given;
         hotkeys.Press();
         Assert.Equal((HotkeyOutcome.Typed, "Second"), (Assert.Single(results).Outcome, results[0].Login));
         Assert.Equal("d", desktop.Typed); // and no Enter after it
 
         desktop.Typed = "";
         picker.Answer = r => new PickerChoice(r.Known[0], Piece.All);
+        var asked = proof.Requests.Count;
         hotkeys.Press();
+        Assert.Equal(asked, proof.Requests.Count);
         Assert.Equal("a\tb\r", desktop.Typed);
+    }
+
+    /// <summary>A program that nobody prepared: the first press offers, the next ones know.</summary>
+    [Fact]
+    public async Task PickOnceThenItKnows()
+    {
+        var entry = $$"""{"Id":"1","Type":1,"Name":"{{Encrypt("Harbour")}}","Login":{"Username":"{{Encrypt("a")}}","Password":"{{Encrypt("b")}}"}}""";
+        using var server = CreateServer($$"""{"ciphers":[{{entry}}]}""");
+        var state = new StateController<AutoTypeConfigurationStates>();
+        state.SetState(AutoTypeConfigurationStates.Configured);
+        using var service = new BitwardenService(NullLogger<BitwardenService>.Instance, CreateConfiguration(server, new byte[64]), _ => { }, state);
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var desktop = new OneWindow { Allows = true };
+        var picker = new OneAnswer();
+        var proof = new OneProof();
+        using var hotkeys = new Hotkeys();
+        using var viewModel = new AutoTypeViewModel(NullLogger<AutoTypeViewModel>.Instance, hotkeys, service, new AutoTypeSettings { AutoTypeOnOff = true }, _ => { }, state,
+            new AutoTyper(desktop), new OneProgram { Path = @"C:\Apps\ledger.exe" }, picker, clock: clock, proof: proof);
+        for (var i = 0; i < 100 && picker.Requests.Count == 0; i++)
+        {
+            await Task.Delay(50); // until the vault is there
+            hotkeys.Press();
+        }
+
+        var results = new List<HotkeyResult>();
+        viewModel.HotkeyHandled += (_, result) => results.Add(result);
+
+        // Nobody but the owner of the logins may bring one into a new program.
+        proof.Answer = Proof.Refused;
+        picker.Answer = r => new PickerChoice(r.Searched[0], Piece.All);
+        hotkeys.Press();
+        Assert.Equal(("", 0), (desktop.Typed, viewModel.Places.Places.Count));
+        Assert.Empty(results);
+        proof.Requests.Clear();
+        proof.Answer = Proof.Given;
+
+        // A run that stops is not remembered.
+        picker.Answer = r => new PickerChoice(r.Searched[0], Piece.All);
+        desktop.IsClosed = true;
+        hotkeys.Press();
+        Assert.Equal(new ProofRequest("Harbour", "program", "title", IsMarked: false), Assert.Single(proof.Requests));
+        Assert.Equal(HotkeyOutcome.Stopped, Assert.Single(results).Outcome);
+        Assert.Empty(viewModel.Places.Places);
+
+        desktop.IsClosed = false;
+        hotkeys.Press();
+        Assert.Equal("a\tb", desktop.Typed);
+        Assert.Equal((HotkeyOutcome.Typed, "ledger", "1"), (results[1].Outcome, results[1].NewPlace?.Program, results[1].LoginId));
+        Assert.Equal("1", Assert.Single(Assert.Single(viewModel.Places.Places).Logins).Id);
+
+        // Right after it, the list comes with the next piece.
+        picker.Answer = _ => null;
+        hotkeys.Press();
+        Assert.Equal((Piece.Password, true), (picker.Requests[^1].Piece, picker.Requests[^1].Known[0].IsJustTyped));
+
+        // Later it is typed at once, with Enter and without a note.
+        clock.Advance(TimeSpan.FromMinutes(3));
+        desktop.Typed = "";
+        var asked = picker.Requests.Count;
+        hotkeys.Press();
+        Assert.Equal((asked, "a\tb\r"), (picker.Requests.Count, desktop.Typed));
+        Assert.Null(results[^1].NewPlace);
+        Assert.Equal(2, proof.Requests.Count); // the run that stopped, and the first one that did not
     }
 
     /// <summary>With the key of zeros that these tests sign in with.</summary>
@@ -197,6 +278,25 @@ public class HotkeyTests
         device_name = "name", device_identifier = "device",
     };
 
+    private sealed class OneProof : IUserProof
+    {
+        public List<ProofRequest> Requests { get; } = [];
+
+        public Proof Answer { get; set; } = Proof.Given;
+
+        public TimeSpan Wait => TimeSpan.FromSeconds(20);
+
+        public Task<Proof> AskAsync(ProofRequest request, TargetWindow target)
+        {
+            Requests.Add(request);
+            return Task.FromResult(Answer);
+        }
+
+        public void BringToFront()
+        {
+        }
+    }
+
     private sealed class Hotkeys : HotkeyService
     {
         public override void Enable()
@@ -214,7 +314,9 @@ public class HotkeyTests
     {
         public ElevationNeed Need { get; set; }
 
-        public WindowFacts? Describe(TargetWindow window) => new("program", "class");
+        public WindowFacts? Describe(TargetWindow window) => new("program", "class", Path);
+
+        public string? Path { get; init; }
 
         public ElevationNeed GetElevationNeed(TargetWindow window) => Need;
     }
@@ -222,6 +324,8 @@ public class HotkeyTests
     private sealed class OneWindow : ITypingDesktop
     {
         public TargetWindow Window { get; set; } = new(1, 0, 1);
+
+        public bool IsClosed { get; set; }
 
         /// <summary>False when a key would be an error.</summary>
         public bool Allows { get; init; }
@@ -233,7 +337,7 @@ public class HotkeyTests
 
         public string GetTitle(TargetWindow window) => "title";
 
-        public bool Exists(TargetWindow window) => Allows ? true : throw new NotSupportedException();
+        public bool Exists(TargetWindow window) => Allows ? !IsClosed : throw new NotSupportedException();
 
         public bool BringToFront(TargetWindow window) => throw new NotSupportedException();
 

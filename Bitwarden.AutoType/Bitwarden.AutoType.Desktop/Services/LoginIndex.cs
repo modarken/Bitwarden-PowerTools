@@ -52,7 +52,7 @@ public sealed partial class LoginIndex
         var (organizationLogins, unusableMarks) = (0, 0);
         foreach (var cipher in ciphers)
         {
-            if (cipher is not { Type: LoginType, Id: { Length: > 0 } id, DeletedDate: null, Login: { } login })
+            if (cipher is not { Type: LoginType, Id: { Length: > 0 } id, DeletedDate: null, ArchivedDate: null, Login: { } login })
             {
                 continue;
             }

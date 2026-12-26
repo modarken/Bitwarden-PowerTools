@@ -65,22 +65,26 @@ public record CompiledTargetMatcher(
 public record CachedAutoTypeEntry(AutoTypeCustomField Field, CompiledTargetMatcher Matcher, Cipher Cipher);
 
 [INotifyPropertyChanged]
-public partial class AutoTypeViewModel : IDisposable
+public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
 {
     private readonly ILogger<AutoTypeViewModel> _logger;
     private readonly HotkeyService _hotkeyService;
-    private readonly AutoTyper _autoTyper;
     private readonly BitwardenService _bitwardenService;
     private readonly AutoTypeSettings _autoTypeSettings;
     private readonly Action<AutoTypeSettings> _save;
     private readonly StateController<AutoTypeConfigurationStates> _state;
-    private IReadOnlyList<CachedAutoTypeEntry>? _regexLookup;
-
-    private readonly IWindowInspector _windows;
-    private readonly IPicker _picker;
+    private readonly HotkeyRunner _runner;
+    private HotkeyVault? _vault;
 
     /// <summary>What came out of a press of the hotkey. A press that starts nothing on purpose is not told.</summary>
-    public event EventHandler<HotkeyResult>? HotkeyHandled;
+    public event EventHandler<HotkeyResult>? HotkeyHandled
+    {
+        add => _runner.Handled += value;
+        remove => _runner.Handled -= value;
+    }
+
+    /// <summary>Which login was picked in which program.</summary>
+    public PlaceMemory Places { get; }
 
     #region Bound
 
@@ -182,11 +186,14 @@ public partial class AutoTypeViewModel : IDisposable
         StateController<AutoTypeConfigurationStates> state,
         AutoTyper autoTyper,
         IWindowInspector? windows = null,
-        IPicker? picker = null)
+        IPicker? picker = null,
+        PlaceMemory? places = null,
+        TimeProvider? clock = null,
+        IUserProof? proof = null)
     {
-        _autoTyper = autoTyper;
-        _windows = windows ?? new WindowInspector();
-        _picker = picker ?? new ScreenPicker();
+        Places = places ?? new PlaceMemory(clock);
+        _runner = new HotkeyRunner(logger, autoTyper, windows ?? new WindowInspector(), picker ?? new ScreenPicker(),
+            proof ?? new UserProof(new WindowsConsent(new WindowsConsentCalls(), TimeProvider.System, logger), new ProofScreen(), bitwardenService.GetMasterPasswordFacts, TimeProvider.System), Places, this, () => _vault, clock);
         _logger = logger;
         _hotkeyService = hotkeyService;
         _bitwardenService = bitwardenService;
@@ -227,7 +234,8 @@ public partial class AutoTypeViewModel : IDisposable
 
     private void ClearCachedVaultData()
     {
-        _regexLookup = null;
+        _vault = null;
+        _runner.ForgetLastRun();
         Ciphers = null;
         FilteredCiphers = null;
         VaultNotice = null;
@@ -263,7 +271,12 @@ public partial class AutoTypeViewModel : IDisposable
 
         var vault = VaultRules.Read(syncResponse, accountKey, _logger);
         Ciphers = vault.Logins.Count > 0 ? new ObservableCollection<CipherDisplay>(vault.Logins) : null;
-        _regexLookup = vault.Rules;
+        var index = LoginIndex.Create(syncResponse.Ciphers ?? [], cipher =>
+        {
+            var key = VaultRules.GetKey(cipher, accountKey);
+            return text => BitwardenCrypto.DecryptEntry(text, key);
+        });
+        _vault = new HotkeyVault(vault.Rules, index, accountKey);
         VaultNotice = vault.Notice;
         OnFilterSearchTextChanged(FilterSearchText);
     }
@@ -272,117 +285,11 @@ public partial class AutoTypeViewModel : IDisposable
 
     #region OnHotKey pressed
 
-    private async void OnHotKeyHandler(WindowsHotKey windowsHotKey)
-    {
-        // One run at a time, and the list of logins belongs to it.
-        using var run = _autoTyper.TryStartRun();
-        if (run is null)
-        {
-            _picker.BringToFront();
-            return;
-        }
+    private async void OnHotKeyHandler(WindowsHotKey windowsHotKey) => await _runner.PressAsync();
 
-        var target = _autoTyper.Desktop.GetForeground();
-        var title = _autoTyper.Desktop.GetTitle(target);
-        HotkeyResult? result;
-        try
-        {
-            result = await OnHotKeyAsync(target, title);
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("Auto-type failed: {Reason}", e.GetType().Name);
-            result = new HotkeyResult(HotkeyOutcome.Failed, target, title);
-        }
+    bool IHotkeyOptions.IsOn => IsAutoTypeEnabled;
 
-        if (result is not null)
-        {
-            HotkeyHandled?.Invoke(this, result);
-        }
-    }
-
-    /// <summary>Null when nothing had to happen.</summary>
-    private async Task<HotkeyResult?> OnHotKeyAsync(TargetWindow target, string title)
-    {
-        if (!IsAutoTypeEnabled || target.ProcessId == Environment.ProcessId || _windows.Describe(target) is not { } facts)
-        {
-            return null;
-        }
-
-        if (_windows.GetElevationNeed(target) != ElevationNeed.No)
-        {
-            _logger.LogWarning("Auto-type needs administrator rights for the window in front.");
-            return new HotkeyResult(HotkeyOutcome.NeedsAdministrator, target, title);
-        }
-
-        if (_regexLookup is not { } rules)
-        {
-            return new HotkeyResult(HotkeyOutcome.NoLogins, target, title);
-        }
-
-        var matches = rules.Where(r => AutoTypeRuleMatcher.IsMatch(r, title, facts.Program, facts.Class)).ToList();
-        if (matches.Count == 0)
-        {
-            return new HotkeyResult(HotkeyOutcome.NoMatch, target, title);
-        }
-
-        if (matches.Count == 1)
-        {
-            return await TypeAsync(matches[0], matches[0].Field.Sequence!, target, title);
-        }
-
-        var known = matches.ConvertAll(match => new PickerRow(Describe(match), LoginOrigin.Rule, match.Field.Sequence ?? ""));
-        var request = new PickerRequest(title, facts.Program, known, [], known)
-        {
-            SearchedWords = $"these {known.Count} logins",
-            SearchedHeading = "Fit this window",
-        };
-        return await _picker.ChooseAsync(request, target) is { } choice
-            ? await TypeAsync(matches[known.FindIndex(row => ReferenceEquals(row, choice.Row))], GetSequence(choice), target, title)
-            : null;
-    }
-
-    private static LoginInfo Describe(CachedAutoTypeEntry entry)
-    {
-        return new LoginInfo(entry.Cipher.Id ?? "", entry.Field.Name ?? "", entry.Field.UserName ?? "")
-        {
-            AsksForMasterPassword = entry.Cipher.Reprompt == 1,
-            HasPassword = entry.Cipher.Login?.Password is not null,
-            HasCode = entry.Cipher.Login?.Totp is not null,
-        };
-    }
-
-    /// <summary>A single piece never presses Enter.</summary>
-    private static string GetSequence(PickerChoice choice) => choice.Piece.Kind switch
-    {
-        PieceKind.UserName => "{USERNAME}",
-        PieceKind.Password => "{PASSWORD}",
-        PieceKind.Code => "{TOTP}",
-        PieceKind.All => choice.Row.Sequence,
-        _ => throw new NotSupportedException(),
-    };
-
-    private async Task<HotkeyResult> TypeAsync(CachedAutoTypeEntry match, string typed, TargetWindow target, string title)
-    {
-        var key = VaultRules.GetKey(match.Cipher, _bitwardenService.GetEncryptionKey()!);
-
-        var config = new DefaultKeystrokeConfiguration
-        {
-            DelayBetweenKeystrokes = TimeSpan.FromMilliseconds(25),
-            PressKeyTime = TimeSpan.FromMilliseconds(15)
-        };
-
-        BitwardenKeystrokeSequence sequence = new(typed, config, match.Cipher,
-            s => BitwardenCrypto.DecryptEntry(s, key));
-
-        var result = await _autoTyper.TypeAsync(target, title, sequence);
-        if (result.End != TypingEnd.Typed)
-        {
-            _logger.LogWarning("Auto-type stopped: {Reason}", result.End);
-        }
-
-        return new HotkeyResult(result.End == TypingEnd.Typed ? HotkeyOutcome.Typed : HotkeyOutcome.Stopped, target, title) { Typing = result, Login = match.Field.Name };
-    }
+    SearchCover IHotkeyOptions.Cover => _autoTypeSettings.SearchCover ?? SearchCover.AllLogins;
 
     #endregion OnHotKey pressed
 

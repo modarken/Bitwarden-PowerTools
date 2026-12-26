@@ -26,12 +26,11 @@ public sealed partial class PickerItem(PickerRow row, int? number) : ObservableO
 
     public bool AsksForMasterPassword => row.Login.AsksForMasterPassword;
 
-    public string Origin => row.Origin switch
+    public string Origin => row.IsJustTyped ? "just now" : row.Origin switch
     {
         LoginOrigin.Rule => "your rule",
         LoginOrigin.Bitwarden => "from Bitwarden",
         LoginOrigin.Remembered => "remembered",
-        LoginOrigin.JustTyped => "just now",
         LoginOrigin.Guess => "guess",
         _ => "",
     };

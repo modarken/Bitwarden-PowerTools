@@ -1,3 +1,4 @@
+using System;
 using Bitwarden.AutoType.Desktop.Windows;
 
 namespace Bitwarden.AutoType.Desktop.Services;
@@ -5,6 +6,15 @@ namespace Bitwarden.AutoType.Desktop.Services;
 public enum HotkeyOutcome
 {
     Typed,
+
+    /// <summary>The run goes on by itself in <see cref="HotkeyResult.Wait"/>.</summary>
+    WaitingForCode,
+
+    /// <summary>The login wants the master password, and nobody can check one now.</summary>
+    CannotCheckMasterPassword,
+
+    /// <summary>The question comes again after <see cref="HotkeyResult.Wait"/>.</summary>
+    TooManyWrongAnswers,
 
     /// <summary>Not everything was typed. <see cref="HotkeyResult.Typing"/> says why.</summary>
     Stopped,
@@ -31,4 +41,11 @@ public sealed record HotkeyResult(HotkeyOutcome Outcome, TargetWindow Window, st
 
     /// <summary>The name of the login that was typed or should have been.</summary>
     public string? Login { get; init; }
+
+    public string? LoginId { get; init; }
+
+    /// <summary>Set after the first run of a login in a program: it is known there from now on, and Enter was left out.</summary>
+    public Place? NewPlace { get; init; }
+
+    public TimeSpan Wait { get; init; }
 }

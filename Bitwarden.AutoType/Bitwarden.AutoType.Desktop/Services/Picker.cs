@@ -55,7 +55,6 @@ public enum LoginOrigin
     /// <summary>One of the two marks of Bitwarden's own app.</summary>
     Bitwarden,
     Remembered,
-    JustTyped,
     Guess,
     Search,
 }
@@ -69,6 +68,9 @@ public sealed record PickerRow(LoginInfo Login, LoginOrigin Origin, string Seque
     /// for the PIN then.
     /// </summary>
     public bool IsNewHere { get; init; }
+
+    /// <summary>It was typed in this program a moment ago.</summary>
+    public bool IsJustTyped { get; init; }
 }
 
 /// <summary>Everything that the list shows.</summary>

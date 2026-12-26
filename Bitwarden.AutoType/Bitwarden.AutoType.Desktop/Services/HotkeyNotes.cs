@@ -6,32 +6,54 @@ using Bitwarden.AutoType.Desktop.Windows;
 namespace Bitwarden.AutoType.Desktop.Services;
 
 /// <summary>Tells the user near the window what came out of a press of the hotkey, whenever it is not what they expect.</summary>
+/// <param name="places">For taking back what was just remembered.</param>
 /// <param name="getStatus">The state of the connection, for the reason why there are no logins.</param>
 /// <param name="openSettings">Opens the page for the sign-in.</param>
 /// <param name="openRules">Opens the page for making a rule.</param>
-public sealed class HotkeyNotes(NoteService notes, AdminRestart restart, Func<SyncStatus> getStatus, Action openSettings, Action openRules)
+/// <param name="getLogins">Starts a sync.</param>
+public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRestart restart, Func<SyncStatus> getStatus, Action openSettings, Action openRules, Action getLogins)
 {
     private bool _isRestarting;
+    private bool _isWaitShown;
 
     public void Show(HotkeyResult result)
     {
         var place = new ScreenPlace(result.Window.Handle);
+        var wasWaitShown = _isWaitShown;
         Note? note = result.Outcome switch
         {
             HotkeyOutcome.NeedsAdministrator => NeedsAdministrator(result.Title, place),
             HotkeyOutcome.NoLogins => NoLogins(getStatus()),
-            HotkeyOutcome.NoMatch => new Note(Tone.Quiet, IconKind.Search, "No rule fits this window", $"Nothing was typed into {Quote(result.Title, "this window")}.",
+            HotkeyOutcome.NoMatch => new Note(Tone.Quiet, IconKind.Search, "No rule fits this window", $"The search is set to “Rules only”. Nothing was typed into {Quote(result.Title, "this window")}.",
                 [new NoteButton("Make a rule", openRules)]),
+            HotkeyOutcome.Typed when result.NewPlace is { } newPlace => new Note(Tone.Good, IconKind.Check, "Typed, without Enter",
+                $"Look at the fields, then press Enter yourself. The next time {AppName.Short} knows the login for {newPlace.Program} and presses Enter too.",
+                [new NoteButton("Do not remember", () => places.Forget(newPlace, result.LoginId!)), new NoteButton("Got it")]),
+            HotkeyOutcome.WaitingForCode => new Note(Tone.Quiet, IconKind.Sync, "Waiting for a fresh code",
+                $"The old one ends in {SayTime(result.Wait)}. The new one is typed by itself. A key or a click stops it.", []),
+            HotkeyOutcome.CannotCheckMasterPassword => new Note(Tone.Amber, IconKind.Exclamation, "Nothing was typed",
+                $"{AppName.Short} cannot check your master password at the moment, so it does not type “{result.Login}”. Get your logins again and repeat it.",
+                [new NoteButton("Get logins now", getLogins, IsMain: true), new NoteButton("Close")]),
+            HotkeyOutcome.TooManyWrongAnswers => new Note(Tone.Amber, IconKind.Lock, "Nothing was typed",
+                $"That was not your master password. {AppName.Short} asks again in {SayTime(result.Wait)}.", []),
             HotkeyOutcome.Stopped when result.Typing is { } typing => Stopped(typing, result.Title),
             HotkeyOutcome.Failed => new Note(Tone.Red, IconKind.Exclamation, "Typing stopped", $"Something went wrong in {AppName.Short}. Look at the fields before you try again.", []),
             _ => null,
         };
 
+        _isWaitShown = result.Outcome == HotkeyOutcome.WaitingForCode;
         if (note is not null)
         {
             notes.Show(note, place);
         }
+        else if (wasWaitShown)
+        {
+            // The code is typed, so nothing is waited for any more.
+            notes.Close();
+        }
     }
+
+    private static string SayTime(TimeSpan time) => (int)Math.Ceiling(time.TotalSeconds) is > 1 and var seconds ? $"{seconds} seconds" : "1 second";
 
     private Note NeedsAdministrator(string title, ScreenPlace place)
     {

@@ -177,7 +177,7 @@ public class HotkeyDecisionTests
         });
 
         Assert.Equal(HotkeyStep.Choose, decision.Step);
-        Assert.Equal((id, LoginOrigin.JustTyped), (decision.Request!.Known[0].Login.Id, decision.Request.Known[0].Origin));
+        Assert.Equal((id, true), (decision.Request!.Known[0].Login.Id, decision.Request.Known[0].IsJustTyped));
         Assert.Equal(expected, decision.Request.Piece.Kind);
     }
 
