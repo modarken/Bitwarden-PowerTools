@@ -47,6 +47,43 @@ public static class WindowsAPI
     }
 }
 
+// https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-input
+[StructLayout(LayoutKind.Sequential)]
+public struct INPUT
+{
+    public uint Type;
+    public INPUTUNION Data;
+}
+
+/// <summary>The mouse part is never used, but it is the largest one and sets the size.</summary>
+[StructLayout(LayoutKind.Explicit)]
+public struct INPUTUNION
+{
+    [FieldOffset(0)] public MOUSEINPUT Mouse;
+    [FieldOffset(0)] public KEYBDINPUT Keyboard;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct MOUSEINPUT
+{
+    public int X;
+    public int Y;
+    public uint Data;
+    public uint Flags;
+    public uint Time;
+    public IntPtr ExtraInfo;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct KEYBDINPUT
+{
+    public ushort VirtualKey;
+    public ushort ScanCode;
+    public uint Flags;
+    public uint Time;
+    public IntPtr ExtraInfo;
+}
+
 public static class WindowsDLLs
 {
     // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey
@@ -60,11 +97,19 @@ public static class WindowsDLLs
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
 
-    [DllImport("user32.dll")]
-    public static extern void keybd_event(byte bVk, byte bScan, int dwFlags, int dwExtraInfo);
+    /// <summary>Returns how many of the inputs were sent.</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern uint SendInput(uint count, INPUT[] inputs, int size);
+
+    [DllImport("user32.dll", EntryPoint = "MapVirtualKeyW")]
+    public static extern uint MapVirtualKey(uint code, uint mapType);
+
+    /// <summary>Low byte: the key, high byte: what has to be held with it. -1 when the layout does not have the character.</summary>
+    [DllImport("user32.dll", EntryPoint = "VkKeyScanExW", CharSet = CharSet.Unicode)]
+    public static extern short VkKeyScanEx(char character, IntPtr layout);
 
     [DllImport("user32.dll")]
-    public static extern ushort VkKeyScan(char ch); // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-vkkeyscana?redirectedfrom=MSDN
+    public static extern IntPtr GetKeyboardLayout(uint threadId);
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();

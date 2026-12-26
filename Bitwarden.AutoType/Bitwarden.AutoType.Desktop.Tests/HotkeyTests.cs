@@ -91,6 +91,10 @@ public class HotkeyTests
 
         public void KeyUp(byte virtualKey) => throw new NotSupportedException();
 
+        public void TypeCharacter(string character) => throw new NotSupportedException();
+
+        public (byte VirtualKey, bool WithShift)? FindKey(string character, TargetWindow window) => throw new NotSupportedException();
+
         public Task Delay(TimeSpan time) => throw new NotSupportedException();
     }
 }

@@ -16,13 +16,27 @@ public sealed class BitwardenKeystrokeSequence(
 {
     public IKeystrokeConfiguration Configuration { get; } = configuration ?? new DefaultKeystrokeConfiguration();
 
-    public IEnumerable<EmulatedKeystroke> Provide() => [.. SequenceParser.Parse(sequence).SelectMany(Provide)];
+    public IEnumerable<EmulatedKeystroke> Provide()
+    {
+        var result = new List<EmulatedKeystroke>();
+        var heldModifiers = new HashSet<byte>();
+        foreach (var part in SequenceParser.Parse(sequence))
+        {
+            result.AddRange(Provide(part, isModifierHeld: heldModifiers.Count > 0));
+            if (part is SequencePart.Key { Keystroke: { VirtualKey: byte key } keystroke } && HeldKeys.IsModifier(key))
+            {
+                _ = keystroke.DirectionType == EmulatedKeystrokeTypes.Down ? heldModifiers.Add(key) : heldModifiers.Remove(key);
+            }
+        }
 
-    private IEnumerable<EmulatedKeystroke> Provide(SequencePart part)
+        return result;
+    }
+
+    private IEnumerable<EmulatedKeystroke> Provide(SequencePart part, bool isModifierHeld)
     {
         return part switch
         {
-            SequencePart.Text text => KeystrokeSequence.FromText(text.Value),
+            SequencePart.Text text => KeystrokeSequence.FromText(text.Value, isModifierHeld),
             SequencePart.Key key => [key.Keystroke],
             SequencePart.Pause pause => [new EmulatedKeystroke { Delay = pause.Time }],
             SequencePart.Login login => KeystrokeSequence.FromText(GetValue(login.Value)),

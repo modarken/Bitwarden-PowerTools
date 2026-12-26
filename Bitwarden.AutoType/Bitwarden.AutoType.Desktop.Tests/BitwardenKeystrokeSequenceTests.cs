@@ -67,6 +67,15 @@ public class BitwardenKeystrokeSequenceTests
         Assert.False(AutoTypeAuthoringValidator.ValidateSequence(token).IsValid);
     }
 
+    [Fact]
+    public void LineBreaksAndTabsAreKeys()
+    {
+        var items = Provide("{NOTES}", new Cipher { Notes = "a\r\nb\nc\td" });
+
+        Assert.Equal(["a", null, "b", null, "c", null, "d"], items.Select(item => item.Character));
+        Assert.Equal([0x0D, 0x0D, 0x09], items.Where(item => item.Character is null).Select(item => (int)item.VirtualKey!));
+    }
+
     [Theory]
     [InlineData("{USERNAME}{TAB}{PASSWORD}", "the login has no username")]
     [InlineData("{PASSWORD}", "the login has no password")]

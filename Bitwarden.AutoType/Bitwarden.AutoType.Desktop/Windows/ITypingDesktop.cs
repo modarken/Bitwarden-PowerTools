@@ -25,5 +25,11 @@ public interface ITypingDesktop
 
     void KeyUp(byte virtualKey);
 
+    /// <summary>Types one character, whatever the layout of the keyboard and Caps Lock are.</summary>
+    void TypeCharacter(string character);
+
+    /// <summary>The key of a character on the keyboard layout of the window, or null when no single key has it.</summary>
+    (byte VirtualKey, bool WithShift)? FindKey(string character, TargetWindow window);
+
     Task Delay(TimeSpan time);
 }

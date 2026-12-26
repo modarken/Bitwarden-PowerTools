@@ -12,7 +12,7 @@ public enum EmulatedKeystrokeTypes
     Up
 }
 
-/// <summary>One key, or a pause.</summary>
+/// <summary>One key, one character or a pause.</summary>
 public sealed record EmulatedKeystroke
 {
     public EmulatedKeystrokeTypes DirectionType { get; init; }
@@ -20,6 +20,15 @@ public sealed record EmulatedKeystroke
     public byte? VirtualKey { get; init; }
 
     public bool WithShift { get; init; }
+
+    /// <summary>One character as a person counts them, so up to two UTF-16 units.</summary>
+    public string? Character { get; init; }
+
+    /// <summary>
+    /// The rule holds Ctrl, Alt, Shift or Windows, as in {CONTROL:DOWN}a{CONTROL:UP}. The program then waits for the
+    /// key of the character and not for the character.
+    /// </summary>
+    public bool AsKey { get; init; }
 
     /// <summary>How long the key stays down. Null for the usual time.</summary>
     public TimeSpan? PressTime { get; init; }
@@ -41,15 +50,16 @@ public interface IKeystrokeProvider
 public sealed class SequenceException(string reason) : Exception(reason);
 
 /// <summary>Plain text, without placeholders.</summary>
-public sealed class KeystrokeSequence(string text, IKeystrokeConfiguration? configuration = null) : IKeystrokeProvider
+public static class KeystrokeSequence
 {
-    public IKeystrokeConfiguration Configuration { get; } = configuration ?? new DefaultKeystrokeConfiguration();
-
-    public IEnumerable<EmulatedKeystroke> Provide() => FromText(text);
-
-    public static IEnumerable<EmulatedKeystroke> FromText(string text)
+    /// <summary>A line break and a tab have a key of their own, which programs expect.</summary>
+    public static IEnumerable<EmulatedKeystroke> FromText(string text, bool asKeys = false)
     {
-        return text.Select(character => WindowsDLLs.VkKeyScan(character))
-            .Select(key => new EmulatedKeystroke { VirtualKey = (byte)key, WithShift = (key & 0x100) != 0 });
+        return text.Replace("\r\n", "\n").EnumerateRunes().Select(character => character.Value switch
+        {
+            '\n' or '\r' => new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.Return },
+            '\t' => new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.Tab },
+            _ => new EmulatedKeystroke { Character = character.ToString(), AsKey = asKeys },
+        });
     }
 }

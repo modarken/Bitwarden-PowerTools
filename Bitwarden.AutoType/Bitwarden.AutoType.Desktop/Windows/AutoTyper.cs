@@ -18,6 +18,7 @@ public enum TypingEnd
     KeyStillHeld,
     UserInput,
     RuleNotUsable,
+    NoKeyForCharacter,
 }
 
 /// <param name="HasTyped">True when at least one key was sent.</param>
@@ -38,6 +39,7 @@ public readonly record struct TypingResult(TypingEnd End, bool HasTyped, string?
                 TypingEnd.TitleChanged => "the title of the window changed",
                 TypingEnd.KeyStillHeld => "a key or mouse button was still held down",
                 TypingEnd.UserInput => "you pressed a key or a mouse button",
+                TypingEnd.NoKeyForCharacter => "the keyboard of the window has no single key for a character that the rule presses with Ctrl, Alt, Shift or Windows",
                 TypingEnd.RuleNotUsable => RuleProblem ?? "the rule cannot be used",
                 _ => throw new InvalidOperationException(),
             };
@@ -106,6 +108,11 @@ public sealed class AutoTyper(ITypingDesktop desktop)
             return new TypingResult(TypingEnd.RuleNotUsable, HasTyped: false, e.Message);
         }
 
+        if (!TryChooseKeys(items, target))
+        {
+            return new TypingResult(TypingEnd.NoKeyForCharacter, HasTyped: false);
+        }
+
         if (await PrepareAsync(target, title).ConfigureAwait(false) is { } problem)
         {
             return new TypingResult(problem, HasTyped: false);
@@ -125,6 +132,28 @@ public sealed class AutoTyper(ITypingDesktop desktop)
         {
             keys.ReleaseAll();
         }
+    }
+
+    /// <summary>
+    /// Decides how each character is sent: as a character, or as a key of the keyboard layout of the window. False when
+    /// there is no such key.
+    /// </summary>
+    private bool TryChooseKeys(EmulatedKeystroke[] items, TargetWindow target)
+    {
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (items[i] is { Character: { } character, AsKey: true })
+            {
+                if (desktop.FindKey(character, target) is not var (key, withShift))
+                {
+                    return false;
+                }
+
+                items[i] = new EmulatedKeystroke { VirtualKey = key, WithShift = withShift };
+            }
+        }
+
+        return true;
     }
 
     private async Task<TypingEnd?> PrepareAsync(TargetWindow target, string title)
@@ -211,6 +240,15 @@ public sealed class AutoTyper(ITypingDesktop desktop)
                     keys.Release((byte)VirtualKeys.Shift);
                 }
             }
+            else if (item.Character is { } character)
+            {
+                keys.Type(character);
+                if (i < items.Length - 1)
+                {
+                    // As much time as a key takes, so that slow programs keep up.
+                    await desktop.Delay(configuration.PressKeyTime + configuration.DelayBetweenKeystrokes).ConfigureAwait(false);
+                }
+            }
             else if (item.Delay is TimeSpan delay)
             {
                 await desktop.Delay(delay).ConfigureAwait(false);
@@ -235,22 +273,23 @@ public sealed class AutoTyper(ITypingDesktop desktop)
 
         public bool HasTyped { get; private set; }
 
-        public bool IsShiftHeld => _held.Any(key => WithoutSide(key) == (byte)VirtualKeys.Shift);
+        public bool IsShiftHeld => _held.Any(key => HeldKeys.WithoutSide(key) == (byte)VirtualKeys.Shift);
 
         public void Press(byte key)
         {
-            StopIfUserActed();
-
-            // Last of all, so that as little time as possible lies between this and the key.
-            if (desktop.GetForeground() != target)
-            {
-                throw new StopException(desktop.Exists(target) ? TypingEnd.OtherWindow : TypingEnd.WindowClosed);
-            }
-
+            StopUnlessAllIsWell();
             _held.Add(key);
-            _sentSinceLastLook.Add(WithoutSide(key));
+            _sentSinceLastLook.UnionWith(HeldKeys.PressedWith(key));
             HasTyped = true;
             desktop.KeyDown(key);
+        }
+
+        /// <summary>Windows does not count this as a key of the keyboard, so nothing is held.</summary>
+        public void Type(string character)
+        {
+            StopUnlessAllIsWell();
+            HasTyped = true;
+            desktop.TypeCharacter(character);
         }
 
         /// <summary>Letting go is always right, whichever window is in front.</summary>
@@ -270,34 +309,33 @@ public sealed class AutoTyper(ITypingDesktop desktop)
             _held.Clear();
         }
 
+        private void StopUnlessAllIsWell()
+        {
+            StopIfUserActed();
+
+            // Last of all, so that as little time as possible lies between this and the key.
+            if (desktop.GetForeground() != target)
+            {
+                throw new StopException(desktop.Exists(target) ? TypingEnd.OtherWindow : TypingEnd.WindowClosed);
+            }
+        }
+
         private void StopIfUserActed()
         {
             var acted = false;
             foreach (var key in UserKeys)
             {
                 var (isDown, wasPressed) = desktop.GetKey(key);
-                acted |= (isDown || wasPressed) && !_sentSinceLastLook.Contains(WithoutSide(key));
+                acted |= (isDown || wasPressed) && !_sentSinceLastLook.Contains(HeldKeys.WithoutSide(key));
             }
 
             _sentSinceLastLook.Clear();
-            _sentSinceLastLook.UnionWith(_held.Select(WithoutSide));
+            _sentSinceLastLook.UnionWith(_held.SelectMany(HeldKeys.PressedWith));
 
             if (acted)
             {
                 throw new StopException(TypingEnd.UserInput);
             }
-        }
-
-        /// <summary>Windows reports left and right Shift, Ctrl and Alt also as the key without a side.</summary>
-        private static byte WithoutSide(byte key)
-        {
-            return key switch
-            {
-                0xA0 or 0xA1 => (byte)VirtualKeys.Shift,
-                0xA2 or 0xA3 => (byte)VirtualKeys.Control,
-                0xA4 or 0xA5 => (byte)VirtualKeys.Menu,
-                _ => key,
-            };
         }
     }
 }
