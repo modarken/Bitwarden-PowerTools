@@ -48,12 +48,12 @@ public partial class App : Application
 #pragma warning restore CS8622 // Nullability of reference types in type of parameter doesn't match the target delegate (possibly because of nullability attributes).
 
         _host = Microsoft.Extensions.Hosting.Host.CreateDefaultBuilder()
-        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "client.settings.json",
-            out BitwardenClientConfiguration? clientSettings, out Action<BitwardenClientConfiguration>? saveClientSettingsToFile, false)
-        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "autotype.settings.json",
-            out AutoTypeSettings? autoTypeSettings, out Action<AutoTypeSettings>? autoTypeSaveSettingsToFile, false)
-        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "backup.settings.json",
-            out BackupSettings? backupSettings, out Action<BackupSettings>? saveBackupSettingsToFile, false)
+        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "client.settings.json", "sign-in",
+            out BitwardenClientConfiguration clientSettings, out Action<BitwardenClientConfiguration> saveClientSettingsToFile)
+        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "autotype.settings.json", "hotkey",
+            out AutoTypeSettings autoTypeSettings, out Action<AutoTypeSettings> autoTypeSaveSettingsToFile)
+        .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "backup.settings.json", "backup settings",
+            out BackupSettings backupSettings, out Action<BackupSettings> saveBackupSettingsToFile)
         .ConfigureServices((hostContext, services) => // configuration
         {
             // verify all configuration is set or set state to not configured
@@ -122,8 +122,9 @@ public partial class App : Application
 
     private void UnhandledException(object sender, UnhandledExceptionEventArgs e)
     {
-        var logger = _host.Services.GetRequiredService<ILogger<App>>();
-        logger.LogError((Exception)e.ExceptionObject, "Unhandled exception occurred");
+        // There is no host yet when the start itself failed.
+        var logger = _host?.Services.GetRequiredService<ILogger<App>>();
+        logger?.LogError((Exception)e.ExceptionObject, "Unhandled exception occurred");
     }
 
     private async void OnSessionEnding(object sender, SessionEndingEventArgs e)

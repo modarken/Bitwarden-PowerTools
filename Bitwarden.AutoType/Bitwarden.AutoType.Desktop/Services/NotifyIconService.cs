@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.IO;
@@ -28,6 +29,7 @@ public class NotifyIconService : IDisposable
     private readonly Action<BackupSettings> _saveBackupSettings;
     private readonly UpdateService _updateService;
     private readonly StateController<AutoTypeConfigurationStates> _state;
+    private readonly IEnumerable<ISettingsFile> _settingsFiles;
     private MainWindow? _mainWindow;
 
     private Icon? _enabledIcon;
@@ -55,8 +57,10 @@ public class NotifyIconService : IDisposable
         BackupSettings backupSettings,
         Action<BackupSettings> saveBackupSettings,
         UpdateService updateService,
-        StateController<AutoTypeConfigurationStates> state)
+        StateController<AutoTypeConfigurationStates> state,
+        IEnumerable<ISettingsFile> settingsFiles)
     {
+        _settingsFiles = settingsFiles;
         _notifyIcon = notifyIcon;
         _app = app;
         _autoTypeViewModel = autoTypeViewModel;
@@ -207,6 +211,12 @@ public class NotifyIconService : IDisposable
         _mainWindow.PositionWindow();
 
         _notifyIcon.Visible = true;
+        if (string.Join('\n', _settingsFiles.Select(file => file.Problem).OfType<string>()) is { Length: > 0 } problem)
+        {
+            _lastIssueSummary = problem;
+            QueueNotification("Settings", problem);
+        }
+
         RefreshTrayState();
     }
 
