@@ -60,6 +60,12 @@ public partial class SettingsControlViewModel
     [ObservableProperty]
     private string _authorizationDetailText = "Save your account settings before authorizing this device.";
 
+    /// <summary>The state of the connection and the reason, for the view.</summary>
+    [ObservableProperty]
+    private SyncStatus _syncStatus = new(SyncState.NotConfigured);
+
+    private string? _authorizationFailure;
+
     private readonly Action<BitwardenClientConfiguration>? _save;
     private readonly BitwardenService? _bitwardenService;
     private readonly StateController<AutoTypeConfigurationStates> _state;
@@ -91,7 +97,14 @@ public partial class SettingsControlViewModel
         _save = save;
         _bitwardenService = bitwardenService;
         _state = state;
+        _syncStatus = bitwardenService.Status;
+        _bitwardenService.StatusChanged += (_, status) => SyncStatus = status;
         CaptureSavedSettingsBaseline(bitwardenClientConfiguration);
+        RefreshAuthorizationState();
+    }
+
+    partial void OnSyncStatusChanged(SyncStatus value)
+    {
         RefreshAuthorizationState();
     }
 
@@ -110,10 +123,10 @@ public partial class SettingsControlViewModel
 
     private void RefreshAuthorizationState()
     {
-        var snapshot = AuthorizationStateHelper.GetSnapshot(BitwardenClientConfiguration);
+        var snapshot = AuthorizationStateHelper.GetSnapshot(BitwardenClientConfiguration, SyncStatus);
         AuthorizationStatusText = snapshot.StatusText;
         AuthorizationMethodText = snapshot.MethodText;
-        AuthorizationDetailText = snapshot.DetailText;
+        AuthorizationDetailText = _authorizationFailure ?? snapshot.DetailText;
         CanStartAuthorization = BitwardenClientConfiguration?.HasSavedSettings() == true;
         CanClearStoredAuthorization = BitwardenClientConfiguration is not null
             && (!BitwardenClientConfiguration.encryption_key.IsNullOrEmpty()
@@ -174,8 +187,10 @@ public partial class SettingsControlViewModel
         {
             UpdateConfiguredState();
             _save?.Invoke(BitwardenClientConfiguration);
+            _bitwardenService?.OnSettingsChanged();
         }
 
+        _authorizationFailure = null;
         CaptureSavedSettingsBaseline(BitwardenClientConfiguration);
         RefreshAuthorizationState();
     }
@@ -198,7 +213,9 @@ public partial class SettingsControlViewModel
     public void CancelAuthorizationInput()
     {
         AuthorizationInputMode = AuthorizationInputMode.None;
+        _authorizationFailure = null;
         ClearEphemeralAuthorizationInputs();
+        RefreshAuthorizationState();
     }
 
     [RelayCommand]
@@ -209,15 +226,29 @@ public partial class SettingsControlViewModel
             return;
         }
 
-        var success = AuthorizationInputMode switch
+        var success = false;
+        _authorizationFailure = null;
+        try
         {
-            AuthorizationInputMode.ApiKey => await _bitwardenService.AuthorizeWithApiKeyAsync(
-                MasterPassword ?? string.Empty,
-                AuthorizationClientId ?? string.Empty,
-                AuthorizationClientSecret ?? string.Empty),
-            AuthorizationInputMode.Password => await _bitwardenService.AuthorizeWithPasswordAsync(MasterPassword ?? string.Empty, Totp),
-            _ => false,
-        };
+            success = AuthorizationInputMode switch
+            {
+                AuthorizationInputMode.ApiKey => await _bitwardenService.AuthorizeWithApiKeyAsync(
+                    MasterPassword ?? string.Empty,
+                    AuthorizationClientId ?? string.Empty,
+                    AuthorizationClientSecret ?? string.Empty),
+                AuthorizationInputMode.Password => await _bitwardenService.AuthorizeWithPasswordAsync(MasterPassword ?? string.Empty, Totp),
+                _ => false,
+            };
+
+            if (!success)
+            {
+                _authorizationFailure = "Fill in all the fields to authorize this device.";
+            }
+        }
+        catch (Exception e)
+        {
+            _authorizationFailure = SyncFailureText.Describe(e);
+        }
 
         ClearEphemeralAuthorizationInputs();
         CaptureSavedSettingsBaseline(BitwardenClientConfiguration);
@@ -252,6 +283,7 @@ public partial class SettingsControlViewModel
         }
 
         AuthorizationInputMode = AuthorizationInputMode.None;
+        _authorizationFailure = null;
         ClearEphemeralAuthorizationInputs();
         RefreshAuthorizationState();
     }

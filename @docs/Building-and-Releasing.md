@@ -24,7 +24,7 @@ Do not reuse a version number after it has been:
 
 - published as a Git tag
 - published as a GitHub release
-- installed locally on a machine where you test auto-updates
+- installed locally on a machine where you test updates
 
 Velopack compares semantic version only. If a machine already has `1.3.2` installed, publishing a different build that is also `1.3.2` will not produce an update prompt.
 
@@ -41,7 +41,7 @@ The application uses **Velopack** for packaging and distribution. The build proc
 - A Windows installer (`Setup.exe`)
 - Update packages (`*.nupkg`)
 - A portable ZIP version
-- Auto-update manifests
+- Update manifests
 
 ## Build Tools
 
@@ -284,16 +284,16 @@ vpk pack `
 4. Shortcuts created in Start Menu and Startup folder
 
 **Updates:**
-- Automatic: App checks for updates on startup and periodically
-- Manual: Right-click tray icon → "Check for Updates..."
+- The app does not check for updates by itself
+- The user starts it: right-click tray icon → "Check for Updates..."
 - Update source: GitHub Releases at `modarken/Bitwarden-PowerTools`
 
-### How Auto-Updates Work
+### How Updates Work
 
-1. `UpdateService.cs` checks GitHub Releases for newer versions
-2. If found, downloads the `.nupkg` package
-3. User is prompted to install
-4. Velopack applies update and restarts application
+1. The user chooses "Check for Updates...", and `UpdateService.cs` looks for a newer version in GitHub Releases
+2. If there is one, the app asks before it downloads the `.nupkg` package
+3. The app asks before it restarts
+4. Velopack applies the update and starts the application again
 5. Delta updates minimize download size
 
 ---

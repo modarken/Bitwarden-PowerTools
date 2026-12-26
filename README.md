@@ -15,7 +15,7 @@ A powerful desktop application that brings KeePass-style auto-type functionality
 - 🔢 **TOTP Support**: Generate and auto-type time-based one-time passwords
 - 🛡️ **Smart Elevation**: Runs without admin by default, auto-detects when elevation is needed (RDP, UAC)
 - 💾 **Encrypted Backups**: Scheduled vault backups with AES-256-GCM encryption
-- 🔄 **Auto-Updates**: Automatic update checks and seamless installation
+- 🔄 **Updates**: Update from the tray menu with **Check for Updates...** (the app does not check by itself)
 - 📌 **System Tray**: Runs in background with quick actions, live status, and a customizable hotkey trigger
 
 ---
@@ -220,6 +220,7 @@ The tray icon is the app's control surface while it is running in the background
 - Right-click the tray icon to see the current Auto-Type status.
 - Use **Sync Now** to refresh vault data without opening the main window.
 - Use the tray status lines to check the last successful sync, last backup, and the last tray-reported issue.
+- When the app cannot sign in or sync, **Last issue** and the **Authorization State** section in Settings give the reason in one sentence.
 
 #### 1. Title (Recommended)
 
@@ -400,11 +401,24 @@ You can add multiple `AutoType:Custom` fields to a single Bitwarden entry for di
    - This can happen after account security changes such as KDF updates
    - Complete the authorization flow again before syncing
 
+**Problem**: The app says "Sign-in stopped" or "Not connected, trying again"
+
+- **Not connected, trying again**: the fault may pass, for example no network or a busy server. The app tries again by itself, with pauses that grow from 5 seconds to 15 minutes, or as long as the server asks for.
+- **Sign-in stopped**: the server refused the sign-in for a reason that does not go away by itself, such as a changed password or a withdrawn API key. The app stops asking until you choose **Sync Now**, save the settings, authorize the device again, or restart the app.
+
+**Accounts that the app cannot read**
+
+- Accounts with Bitwarden's newer "V2" encryption
+- Accounts that use Argon2id instead of PBKDF2 as the key setting
+
+The app tells the server its own version number, as current servers require (Vaultwarden 1.38.0 and later). The server uses it to refuse an account that the app could not decrypt.
+
 ### Update Errors
 
 **Problem**: Updates fail or show errors
 
 **Solutions:**
+- ✅ The app does not check for updates by itself: right-click the tray icon and choose **Check for Updates...**
 - ✅ Updates are delivered via GitHub Releases
 - ✅ Ensure you have internet connectivity
 - ✅ Run the app from the **installed location**, not the build folder

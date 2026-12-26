@@ -32,9 +32,19 @@ public static class AuthorizationMethodKinds
 
 public static class AuthorizationStateHelper
 {
-    public static AuthorizationStateSnapshot GetSnapshot(BitwardenClientConfiguration? configuration)
+    public static AuthorizationStateSnapshot GetSnapshot(BitwardenClientConfiguration? configuration, SyncStatus? syncStatus = null)
     {
         var status = GetStatus(configuration);
+        if (status == AuthorizationStatus.Authorized && syncStatus is { NeedsAttention: true, Message: { } reason })
+        {
+            // Stored authorization alone does not mean that the server still accepts it.
+            return new AuthorizationStateSnapshot(
+                status,
+                syncStatus.State == SyncState.Stopped ? "Status: Sign-in stopped" : "Status: Not connected, trying again",
+                GetMethodText(configuration),
+                reason);
+        }
+
         return new AuthorizationStateSnapshot(
             status,
             GetStatusText(status),
