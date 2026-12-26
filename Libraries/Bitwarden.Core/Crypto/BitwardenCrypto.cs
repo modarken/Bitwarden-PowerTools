@@ -68,6 +68,11 @@ public static class BitwardenCrypto
 
     public static string? DecryptEntry(string entry, byte[] encryptionKey, bool verify = true)
     {
+        return DecryptBytes(entry, encryptionKey, verify) is { } decrypted ? Encoding.UTF8.GetString(decrypted) : null;
+    }
+
+    public static byte[]? DecryptBytes(string entry, byte[] encryptionKey, bool verify = true)
+    {
         var items = entry[2..].Split("|").Take(3).Select(e => Convert.FromBase64String(e)).ToArray();
         var entryIV = items[0];
         var entryData = items[1];
@@ -87,8 +92,7 @@ public static class BitwardenCrypto
             }
         }
 
-        var decrypted = Aes256CBCDecrypt(entryData, encEncryptionKey, entryIV);
-        return Encoding.UTF8.GetString(decrypted);
+        return Aes256CBCDecrypt(entryData, encEncryptionKey, entryIV);
     }
 
     public static byte[] Aes256CBCDecrypt(byte[] data, byte[] key, byte[] iv)

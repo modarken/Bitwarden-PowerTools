@@ -369,7 +369,7 @@ public partial class AutoTypeViewModel : IDisposable
 
     private async Task TypeAsync(CachedAutoTypeEntry match, TargetWindow target, string title)
     {
-        var decryptionKey = _bitwardenService.GetEncryptionKey();
+        var key = VaultRules.GetKey(match.Cipher, _bitwardenService.GetEncryptionKey()!);
 
         var config = new DefaultKeystrokeConfiguration
         {
@@ -378,7 +378,7 @@ public partial class AutoTypeViewModel : IDisposable
         };
 
         BitwardenKeystrokeSequence sequence = new(match.Field.Sequence!, config, match.Cipher,
-            s => BitwardenCrypto.DecryptEntry(s, decryptionKey!, true));
+            s => BitwardenCrypto.DecryptEntry(s, key));
 
         var result = await _autoTyper.TypeAsync(target, title, sequence);
         if (result.Message is { } message)

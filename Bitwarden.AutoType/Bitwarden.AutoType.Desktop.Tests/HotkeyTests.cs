@@ -4,6 +4,7 @@ using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.AutoType.Desktop.Services;
 using Bitwarden.AutoType.Desktop.Windows;
 using Bitwarden.AutoType.Desktop.Windows.Native;
+using Bitwarden.Core.Models;
 using Bitwarden.Utilities;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -25,17 +26,8 @@ public class HotkeyTests
     [Fact]
     public async Task PressWhileARunIsUnderWayDoesNothing()
     {
-        using var server = new LoopbackServer(r => new Reply(200, r.Path switch
-        {
-            "/identity/connect/token" => """{"access_token":"a.b.c","expires_in":3600}""",
-            "/api/accounts/revision-date" => "1767268800000",
-            _ => """{"ciphers":[]}""",
-        }));
-        var configuration = new BitwardenClientConfiguration
-        {
-            base_address = server.Address, email = "user@example.com", encryption_key = Convert.ToBase64String(new byte[64]), refresh_token = "REFRESH",
-            device_name = "name", device_identifier = "device",
-        };
+        using var server = CreateServer("""{"ciphers":[]}""");
+        var configuration = CreateConfiguration(server, new byte[64]);
         var state = new StateController<AutoTypeConfigurationStates>();
         state.SetState(AutoTypeConfigurationStates.Configured);
         using var service = new BitwardenService(NullLogger<BitwardenService>.Instance, configuration, _ => { }, state);
@@ -62,6 +54,44 @@ public class HotkeyTests
         Assert.Equal(2, runs);
     }
 
+    [Fact]
+    public async Task LoginWithAKeyOfItsOwnIsTyped()
+    {
+        byte[] accountKey = [.. Enumerable.Range(0, 64).Select(i => (byte)i)];
+        byte[] ownKey = [.. accountKey.Reverse()];
+        var entry = VaultRulesTests.CreateEntry("a", ownKey, """{"Title":"title","Sequence":"{PASSWORD}"}""");
+        entry.Key = VaultRulesTests.Encrypt(ownKey, accountKey);
+        var vault = JsonSerializer.Serialize(new SyncResponse { Ciphers = [entry] }, JsonSerializerOptions.Web);
+        using var server = CreateServer(vault);
+        var state = new StateController<AutoTypeConfigurationStates>();
+        state.SetState(AutoTypeConfigurationStates.Configured);
+        using var service = new BitwardenService(NullLogger<BitwardenService>.Instance, CreateConfiguration(server, accountKey), _ => { }, state);
+        var window = new OneWindow();
+        using var hotkeys = new Hotkeys();
+        using var viewModel = new AutoTypeViewModel(NullLogger<AutoTypeViewModel>.Instance, hotkeys, service, new AutoTypeSettings { AutoTypeOnOff = true }, _ => { }, state, new AutoTyper(window));
+
+        for (var i = 0; i < 100 && window.Typed.Length == 0; i++)
+        {
+            await Task.Delay(50); // until the vault is there
+            hotkeys.Press();
+        }
+
+        Assert.StartsWith("password of a", window.Typed);
+    }
+
+    private static LoopbackServer CreateServer(string vault) => new(r => new Reply(200, r.Path switch
+    {
+        "/identity/connect/token" => """{"access_token":"a.b.c","expires_in":3600}""",
+        "/api/accounts/revision-date" => "1767268800000",
+        _ => vault,
+    }));
+
+    private static BitwardenClientConfiguration CreateConfiguration(LoopbackServer server, byte[] key) => new()
+    {
+        base_address = server.Address, email = "user@example.com", encryption_key = Convert.ToBase64String(key), refresh_token = "REFRESH",
+        device_name = "name", device_identifier = "device",
+    };
+
     private sealed class Hotkeys : HotkeyService
     {
         public override void Enable()
@@ -75,28 +105,31 @@ public class HotkeyTests
         public void Press() => ExecuteOnHotKey(new WindowsHotKey(VirtualKeys.A, RegisterHotKeyModifiers.Ctrl));
     }
 
+    /// <summary>One window that is always in front and takes characters, no keys.</summary>
     private sealed class OneWindow : ITypingDesktop
     {
+        public string Typed { get; private set; } = "";
+
         public TargetWindow GetForeground() => new(0, (uint)Environment.ProcessId, 1);
 
         public string GetTitle(TargetWindow window) => "title";
 
-        public bool Exists(TargetWindow window) => throw new NotSupportedException();
+        public bool Exists(TargetWindow window) => true;
 
         public bool BringToFront(TargetWindow window) => throw new NotSupportedException();
 
-        public (bool IsDown, bool WasPressed) GetKey(byte virtualKey) => throw new NotSupportedException();
+        public (bool IsDown, bool WasPressed) GetKey(byte virtualKey) => (false, false);
 
         public void KeyDown(byte virtualKey) => throw new NotSupportedException();
 
         public void KeyUp(byte virtualKey) => throw new NotSupportedException();
 
-        public void TypeCharacter(string character) => throw new NotSupportedException();
+        public void TypeCharacter(string character) => Typed += character;
 
-        public bool IsCapsLockOn() => throw new NotSupportedException();
+        public bool IsCapsLockOn() => false;
 
-        public CharacterKey? FindKey(string character, TargetWindow window, bool isCapsLockOn) => throw new NotSupportedException();
+        public CharacterKey? FindKey(string character, TargetWindow window, bool isCapsLockOn) => null;
 
-        public Task Delay(TimeSpan time) => throw new NotSupportedException();
+        public Task Delay(TimeSpan time) => Task.CompletedTask;
     }
 }

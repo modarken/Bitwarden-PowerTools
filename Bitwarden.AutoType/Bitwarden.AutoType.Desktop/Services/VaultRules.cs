@@ -54,6 +54,18 @@ public sealed record VaultRules(
                 continue;
             }
 
+            byte[] key;
+            try
+            {
+                key = GetKey(cipher, accountKey);
+            }
+            catch (Exception e)
+            {
+                unreadableEntries++;
+                LogSkipped(cipher, e);
+                continue;
+            }
+
             var isReadable = true;
             foreach (var field in fields)
             {
@@ -61,12 +73,12 @@ public sealed record VaultRules(
                 try
                 {
                     // A field without a name is no rule. Some imports make them.
-                    if (string.IsNullOrEmpty(field?.Name) || !IsNameOfRule(Decrypt(field.Name, accountKey)))
+                    if (string.IsNullOrEmpty(field?.Name) || !IsNameOfRule(Decrypt(field.Name, key)))
                     {
                         continue;
                     }
 
-                    text = string.IsNullOrEmpty(field.Value) ? null : Decrypt(field.Value, accountKey);
+                    text = string.IsNullOrEmpty(field.Value) ? null : Decrypt(field.Value, key);
                 }
                 catch (Exception e)
                 {
@@ -77,7 +89,7 @@ public sealed record VaultRules(
 
                 try
                 {
-                    var rule = CreateRule(cipher, text, accountKey);
+                    var rule = CreateRule(cipher, text, key);
                     rules.Add(rule);
                     if (rule.Field.Name is { } name && !logins.Any(login => login.Id == cipher.Id))
                     {
@@ -98,7 +110,18 @@ public sealed record VaultRules(
 
         // The text of the exception can hold a part of the rule.
         void LogSkipped(Cipher cipher, Exception e) =>
-            logger.LogWarning("Skipping a field of entry '{CipherId}': {Reason}", cipher.Id ?? "unknown", e.GetType().Name);
+            logger.LogWarning("Skipping entry or field of '{CipherId}': {Reason}", cipher.Id ?? "unknown", e.GetType().Name);
+    }
+
+    /// <summary>The key for all values of this entry: its own one, or that of the account.</summary>
+    public static byte[] GetKey(Cipher cipher, byte[] accountKey)
+    {
+        if (string.IsNullOrEmpty(cipher.Key))
+        {
+            return accountKey;
+        }
+
+        return BitwardenCrypto.DecryptBytes(cipher.Key, accountKey) is { Length: 64 } key ? key : throw new InvalidDataException();
     }
 
     private static bool IsNameOfRule(string name) => name.Equals(Constants.BitwardenCustomFieldName, StringComparison.OrdinalIgnoreCase);

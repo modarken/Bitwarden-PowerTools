@@ -166,6 +166,9 @@ public class Cipher
     public string? FolderId { get; set; }
     public string? Id { get; set; }
     public object? Identity { get; set; }
+
+    /// <summary>The own key of this entry, encrypted with the key of the account. Null when it has none.</summary>
+    public string? Key { get; set; }
     public Login? Login { get; set; }
     public string? Name { get; set; }
     public string? Notes { get; set; }

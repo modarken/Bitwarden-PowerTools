@@ -86,19 +86,38 @@ public class VaultRulesTests
         Assert.Null(vault.Notice);
     }
 
+    [Fact]
+    public void EntryWithAKeyOfItsOwnIsRead()
+    {
+        byte[] ownKey = [.. AccountKey.Reverse()];
+        var own = CreateEntry("own", ownKey, Rule);
+        own.Key = Encrypt(ownKey, AccountKey);
+        var broken = CreateEntry("broken", ownKey, Rule);
+        broken.Key = Encrypt(ownKey, ownKey);
+        var tooShort = CreateEntry("too short", ownKey, Rule);
+        tooShort.Key = Encrypt(ownKey[..32], AccountKey);
+
+        var vault = Read(own, broken, tooShort, CreateEntry("plain", Rule));
+
+        Assert.Equal([("own", "user of own"), ("plain", "user of plain")], vault.Rules.Select(rule => (rule.Field.Name, rule.Field.UserName)));
+        Assert.Equal("2 entries could not be read.", vault.Notice);
+    }
+
     private static VaultRules Read(params Cipher[] entries)
     {
         return VaultRules.Read(new SyncResponse { Ciphers = entries }, AccountKey, NullLogger.Instance);
     }
 
-    private static Cipher CreateEntry(string name, params string[] rules)
+    private static Cipher CreateEntry(string name, params string[] rules) => CreateEntry(name, AccountKey, rules);
+
+    internal static Cipher CreateEntry(string name, byte[] key, params string[] rules)
     {
         return new Cipher
         {
             Id = "id of " + name,
-            Name = Encrypt(name),
-            Login = new() { Username = Encrypt("user of " + name) },
-            Fields = [.. rules.Select(rule => new Field1 { Name = Encrypt("AutoType:Custom"), Value = Encrypt(rule) })],
+            Name = Encrypt(name, key),
+            Login = new() { Username = Encrypt("user of " + name, key), Password = Encrypt("password of " + name, key) },
+            Fields = [.. rules.Select(rule => new Field1 { Name = Encrypt("AutoType:Custom", key), Value = Encrypt(rule, key) })],
         };
     }
 
