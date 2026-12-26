@@ -24,14 +24,6 @@ public static class OperationFailureFormatter
             return new OperationFailureInfo(fallbackSummary, SyncFailureText.Describe(rootException));
         }
 
-        if (rootException is InvalidOperationException invalidOperationException
-            && invalidOperationException.Message.Contains("invalidated", StringComparison.OrdinalIgnoreCase))
-        {
-            return new OperationFailureInfo(
-                "Re-authorization required",
-                "Bitwarden account security settings changed. Re-authorize this device and try again.");
-        }
-
         if (rootException.Message.Contains("Not configured", StringComparison.OrdinalIgnoreCase))
         {
             return new OperationFailureInfo(

@@ -1,4 +1,4 @@
-﻿// See https://aka.ms/new-console-template for more information
+// See https://aka.ms/new-console-template for more information
 
 #pragma warning disable
 
@@ -79,7 +79,7 @@ BitwardenClientConfiguration LoadConfig()
 
 TokenResponse TestViaAPIKey(BitwardenClientConfiguration bitwardenClientConfiguration)
 {
-    var baseAddesss = bitwardenClientConfiguration.base_address;
+    var baseAddesss = bitwardenClientConfiguration.GetServerConnection();
     var email = bitwardenClientConfiguration.email;
 
     var clientID = bitwardenClientConfiguration.client_id;
@@ -94,7 +94,7 @@ TokenResponse TestViaAPIKey(BitwardenClientConfiguration bitwardenClientConfigur
 
 TokenResponse TestViaPasswordAndTOTP(BitwardenClientConfiguration bitwardenClientConfiguration)
 {
-    var baseAddesss = bitwardenClientConfiguration.base_address;
+    var baseAddesss = bitwardenClientConfiguration.GetServerConnection();
     var email = bitwardenClientConfiguration.email;
 
     var clientID = bitwardenClientConfiguration.client_id;
@@ -130,7 +130,7 @@ TokenResponse TestViaPasswordAndTOTP(BitwardenClientConfiguration bitwardenClien
 
 TokenResponse TestViaRefreshToken(BitwardenClientConfiguration bitwardenClientConfiguration)
 {
-    var baseAddesss = bitwardenClientConfiguration.base_address;
+    var baseAddesss = bitwardenClientConfiguration.GetServerConnection();
     var email = bitwardenClientConfiguration.email;
 
     var refreshToken = bitwardenClientConfiguration.refresh_token;
@@ -153,9 +153,9 @@ void TestUseAccessToken(BitwardenClientConfiguration config, TokenResponse token
         //return accessToken;
 
         var bearerToken = tokenResponse!.access_token!;
-        ProfileResponse? profile = BitwardenProtocol.GetProfile(config!.base_address!, bearerToken).GetAwaiter().GetResult();
+        ProfileResponse? profile = BitwardenProtocol.GetProfile(config!.GetServerConnection(), bearerToken).GetAwaiter().GetResult();
 
-        SyncResponse? syncResponse = BitwardenProtocol.GetSync(config!.base_address!, bearerToken).GetAwaiter().GetResult();
+        SyncResponse? syncResponse = BitwardenProtocol.GetSync(config!.GetServerConnection(), bearerToken).GetAwaiter().GetResult();
 
         if (syncResponse != null)
         {
@@ -191,9 +191,9 @@ void TestUseAccessTokenPasswordFromConfig(BitwardenClientConfiguration config, T
         //return accessToken;
 
         var bearerToken = tokenResponse!.access_token!;
-        ProfileResponse? profile = BitwardenProtocol.GetProfile(config!.base_address!, bearerToken).GetAwaiter().GetResult();
+        ProfileResponse? profile = BitwardenProtocol.GetProfile(config!.GetServerConnection(), bearerToken).GetAwaiter().GetResult();
 
-        SyncResponse? syncResponse = BitwardenProtocol.GetSync(config!.base_address!, bearerToken).GetAwaiter().GetResult();
+        SyncResponse? syncResponse = BitwardenProtocol.GetSync(config!.GetServerConnection(), bearerToken).GetAwaiter().GetResult();
 
         if (syncResponse != null)
         {

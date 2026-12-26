@@ -19,6 +19,7 @@ public enum BitwardenFailureKind
     // Passing: worth another try later.
     NetworkUnavailable,
     SecureConnectionFailed,
+    CertificateNotTrusted,
     ServerUnavailable,
     TooManyRequests,
     UnexpectedResponse,
@@ -33,6 +34,11 @@ public enum BitwardenFailureKind
     ClientVersionMissing,
     UnsupportedEncryption,
     UnsupportedKeyDerivation,
+    KeyDerivationTooWeak,
+    KeyDerivationWeakened,
+    AddressNotValid,
+    HttpNotConfirmed,
+    SignInForAnotherServer,
 }
 
 /// <summary>
@@ -41,12 +47,13 @@ public enum BitwardenFailureKind
 /// </summary>
 public sealed class BitwardenRequestException : Exception
 {
-    public BitwardenRequestException(BitwardenFailureKind kind, HttpStatusCode? statusCode = null, TimeSpan? retryAfter = null)
+    public BitwardenRequestException(BitwardenFailureKind kind, HttpStatusCode? statusCode = null, TimeSpan? retryAfter = null, ServerQuestion? question = null)
         : base(statusCode is null ? $"Bitwarden request failed: {kind}" : $"Bitwarden request failed: {kind} (HTTP {(int)statusCode})")
     {
         Kind = kind;
         StatusCode = statusCode;
         RetryAfter = retryAfter;
+        Question = question;
     }
 
     public BitwardenFailureKind Kind { get; }
@@ -55,6 +62,9 @@ public sealed class BitwardenRequestException : Exception
 
     /// <summary>How long the server asked to wait.</summary>
     public TimeSpan? RetryAfter { get; }
+
+    /// <summary>What the user has to decide first. It names the server, so it may be shown but not logged.</summary>
+    public ServerQuestion? Question { get; }
 
     public bool IsLasting => Kind >= BitwardenFailureKind.PasswordRejected;
 
@@ -72,6 +82,14 @@ public sealed class BitwardenRequestException : Exception
 
     private static BitwardenRequestException FromTransport(Exception exception)
     {
+        for (Exception? inner = exception; inner is not null; inner = inner.InnerException)
+        {
+            if (inner is CertificateNotTrustedException { Certificate: var certificate })
+            {
+                return new BitwardenRequestException(BitwardenFailureKind.CertificateNotTrusted, question: new CertificateQuestion(certificate));
+            }
+        }
+
         return new BitwardenRequestException(
             exception is HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError }
                 ? BitwardenFailureKind.SecureConnectionFailed

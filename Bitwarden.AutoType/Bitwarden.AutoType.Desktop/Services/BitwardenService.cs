@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -24,12 +24,11 @@ public class BitwardenService : WPFBackgroundService
     private readonly StateController<AutoTypeConfigurationStates> _state;
     private readonly List<Action<SyncResponse>> _syncResponseActions;
     private readonly SemaphoreSlim _syncLock = new SemaphoreSlim(1, 1);
-    private TokenResponse? _accessToken;
-    private SyncResponse? _syncResponse;
-    private DateTimeOffset? _revisionDate;
+    private Session _session = new();
 
     private readonly TimeProvider _timeProvider;
     private readonly object _scheduleLock = new();
+    private readonly object _accountLock = new();
     private TaskCompletionSource _scheduleChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private DateTimeOffset? _nextAttempt;
     private int _settingsVersion;
@@ -50,6 +49,17 @@ public class BitwardenService : WPFBackgroundService
         _state = state;
         _syncResponseActions = new List<Action<SyncResponse>>();
         _state.StateChanged += OnConfigurationStateChanged;
+    }
+
+    /// <summary>
+    /// What was fetched with one stored sign-in. A change of the account starts a new one, and a sync that is still
+    /// under way then ends in the old one.
+    /// </summary>
+    private sealed class Session
+    {
+        public TokenResponse? AccessToken { get; set; }
+        public SyncResponse? SyncResponse { get; set; }
+        public DateTimeOffset? RevisionDate { get; set; }
     }
 
     /// <summary>Where the connection stands. Safe to read from any thread.</summary>
@@ -125,7 +135,7 @@ public class BitwardenService : WPFBackgroundService
     {
         Interlocked.Increment(ref _settingsVersion);
         Publish(CreateInitialStatus(_state) with { LastSuccess = _status.LastSuccess });
-        Schedule(_timeProvider.GetUtcNow());
+        Schedule(TimeSpan.Zero);
     }
 
     private void OnConfigurationStateChanged(object? sender, StateChangedEventArgs<AutoTypeConfigurationStates> e)
@@ -169,14 +179,15 @@ public class BitwardenService : WPFBackgroundService
         if (exception is null)
         {
             Publish(new SyncStatus(SyncState.Connected, LastSuccess: now));
-            Schedule(now + SyncRetryPolicy.SyncInterval);
+            Schedule(SyncRetryPolicy.SyncInterval);
             return;
         }
 
         var failure = exception as BitwardenRequestException;
         var isLasting = failure?.IsLasting == true;
         var failures = _status.ConsecutiveFailures + 1;
-        DateTimeOffset? nextAttempt = isLasting ? null : now + SyncRetryPolicy.GetDelay(failures, failure?.RetryAfter);
+        TimeSpan? wait = isLasting ? null : SyncRetryPolicy.GetDelay(failures, failure?.RetryAfter);
+        var nextAttempt = now + wait;
 
         // The type and the kind only: other messages can contain the server address.
         _logger.LogWarning("Sync failed: {Reason} (HTTP {StatusCode}). Attempt {Attempt}, next attempt: {NextAttempt}",
@@ -191,16 +202,18 @@ public class BitwardenService : WPFBackgroundService
             SyncFailureText.Describe(exception),
             nextAttempt,
             _status.LastSuccess,
-            failures));
-        Schedule(nextAttempt);
+            failures,
+            failure?.Question));
+        Schedule(wait);
     }
 
-    private void Schedule(DateTimeOffset? nextAttempt)
+    /// <summary>Plans the next attempt, or none until something changes.</summary>
+    private void Schedule(TimeSpan? wait)
     {
         TaskCompletionSource changed;
         lock (_scheduleLock)
         {
-            _nextAttempt = nextAttempt;
+            _nextAttempt = _timeProvider.GetUtcNow() + wait;
             changed = _scheduleChanged;
             _scheduleChanged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         }
@@ -240,60 +253,89 @@ public class BitwardenService : WPFBackgroundService
     //    return true;
     //}
 
-    private async Task RefreshAccessTokenIfNeededAsync()
+    private async Task<string> GetAccessTokenAsync(Session session, SignIn signIn)
     {
         // Clear malformed or expired access tokens so the next request forces a refresh.
-        if (AccessTokenUtilities.ShouldRefresh(_accessToken, _timeProvider.GetUtcNow()))
+        if (AccessTokenUtilities.ShouldRefresh(session.AccessToken, _timeProvider.GetUtcNow()))
         {
-            if (_accessToken is not null)
+            if (session.AccessToken is not null)
             {
                 _logger.LogDebug("Access token missing, expired, or malformed. Requesting a fresh token.");
             }
 
-            _accessToken = null;
+            session.AccessToken = null;
         }
 
         // if access token is null, get a new one
-        if (_accessToken == null)
+        if (session.AccessToken is null)
         {
             // A device that was authorized with a password has a refresh token, otherwise it has an API key.
-            var accessToken = !string.IsNullOrEmpty(_bitwardenClientConfiguration.refresh_token)
+            var accessToken = !string.IsNullOrEmpty(signIn.RefreshToken)
                 ? await BitwardenProtocol.PostAccessTokenFromRefreshToken(
-                    _bitwardenClientConfiguration.base_address!,
-                    _bitwardenClientConfiguration.refresh_token,
-                    _bitwardenClientConfiguration.device_name!,
-                    _bitwardenClientConfiguration.device_identifier!,
-                    _bitwardenClientConfiguration.AllowInvalidCertificates)
+                    signIn.Server,
+                    signIn.RefreshToken,
+                    signIn.DeviceName,
+                    signIn.DeviceIdentifier)
                     .ConfigureAwait(false)
                 : await BitwardenProtocol.PostAccessTokenFromAPIKey(
-                    _bitwardenClientConfiguration.base_address!,
-                    _bitwardenClientConfiguration.client_id!,
-                    _bitwardenClientConfiguration.client_secret!,
-                    _bitwardenClientConfiguration.device_name!,
-                    _bitwardenClientConfiguration.device_identifier!,
-                    _bitwardenClientConfiguration.AllowInvalidCertificates)
+                    signIn.Server,
+                    signIn.ClientId,
+                    signIn.ClientSecret,
+                    signIn.DeviceName,
+                    signIn.DeviceIdentifier)
                     .ConfigureAwait(false);
 
             if (string.IsNullOrEmpty(accessToken?.access_token))
             {
                 throw new BitwardenRequestException(BitwardenFailureKind.UnexpectedResponse);
             }
-            _accessToken = accessToken;
+
+            session.AccessToken = accessToken;
         }
+
+        return session.AccessToken.access_token!;
     }
 
-    private async Task<PreLoginResponse?> GetCurrentPreLoginAsync()
-    {
-        if (!_bitwardenClientConfiguration.HasSavedSettings())
-        {
-            return null;
-        }
+    /// <summary>The stored sign-in together with the one server it is for, read once for a whole sync.</summary>
+    private sealed record SignIn(
+        ServerConnection Server,
+        string Email,
+        string? RefreshToken,
+        string ClientId,
+        string ClientSecret,
+        string DeviceName,
+        string DeviceIdentifier);
 
-        return await BitwardenProtocol.PostPreLogin(
-            _bitwardenClientConfiguration.base_address!,
-            _bitwardenClientConfiguration.email!,
-            _bitwardenClientConfiguration.AllowInvalidCertificates)
-            .ConfigureAwait(false);
+    private (Session, SignIn) GetStoredSignIn()
+    {
+        lock (_accountLock)
+        {
+            var configuration = _bitwardenClientConfiguration;
+            if (_state.GetState() == AutoTypeConfigurationStates.NotConfigured || !configuration.HasUsableAuthorization())
+            {
+                throw new InvalidOperationException("Not configured to refresh local database.");
+            }
+
+            if (string.IsNullOrEmpty(configuration.authorization_address))
+            {
+                // Versions up to 1.4.1 did not write down which server the sign-in is for.
+                configuration.authorization_address = configuration.base_address;
+                _save(configuration);
+            }
+            else if (configuration.authorization_address != configuration.base_address)
+            {
+                throw new BitwardenRequestException(BitwardenFailureKind.SignInForAnotherServer);
+            }
+
+            return (_session, new SignIn(
+                configuration.GetServerConnection(),
+                configuration.email!,
+                configuration.refresh_token,
+                configuration.client_id ?? string.Empty,
+                configuration.client_secret ?? string.Empty,
+                configuration.device_name!,
+                configuration.device_identifier!));
+        }
     }
 
     private void EnsureDeviceIdentity()
@@ -311,9 +353,7 @@ public class BitwardenService : WPFBackgroundService
 
     private void ResetCachedSession()
     {
-        _accessToken = null;
-        _syncResponse = null;
-        _revisionDate = null;
+        _session = new Session();
     }
 
     private void PersistConfigurationState()
@@ -338,17 +378,17 @@ public class BitwardenService : WPFBackgroundService
         return Convert.ToBase64String(encryptionKeyBytes);
     }
 
-    private async Task ValidateAuthorizationStateAsync()
+    /// <summary>
+    /// Looks at what the server says about the key setting of the account. Nothing derived from the master password is
+    /// sent during a sync, so a stronger or another setting does no harm here. A weaker one is a sign of a false server,
+    /// or a change the user has to confirm. Either way the stored sign-in stays.
+    /// </summary>
+    private async Task CheckKeySettingAsync(SignIn signIn)
     {
-        if (!_bitwardenClientConfiguration.HasUsableAuthorization())
-        {
-            return;
-        }
-
         PreLoginResponse? preLogin;
         try
         {
-            preLogin = await GetCurrentPreLoginAsync().ConfigureAwait(false);
+            preLogin = await BitwardenProtocol.PostPreLogin(signIn.Server, signIn.Email).ConfigureAwait(false);
         }
         catch (BitwardenRequestException e) when (e.StatusCode is not null)
         {
@@ -356,84 +396,63 @@ public class BitwardenService : WPFBackgroundService
             return;
         }
 
-        if (preLogin is null || preLogin.KdfIterations <= 0)
+        if (preLogin is null || preLogin.KdfIterations <= 0 || preLogin.Kdf != 0)
         {
             return;
         }
 
-        if (!_bitwardenClientConfiguration.HasStoredKdfMetadata())
+        EnsureStrongEnough(preLogin);
+
+        lock (_accountLock)
         {
-            AuthorizationStateHelper.ApplyKdfMetadata(_bitwardenClientConfiguration, preLogin);
-            PersistConfigurationState();
-            return;
+            if (_bitwardenClientConfiguration.base_address == signIn.Server.Address
+                && _bitwardenClientConfiguration.email == signIn.Email
+                && !AuthorizationStateHelper.MatchesKdfMetadata(_bitwardenClientConfiguration, preLogin))
+            {
+                AuthorizationStateHelper.ApplyKdfMetadata(_bitwardenClientConfiguration, preLogin);
+                _save(_bitwardenClientConfiguration);
+            }
         }
-
-        if (AuthorizationStateHelper.MatchesKdfMetadata(_bitwardenClientConfiguration, preLogin))
-        {
-            return;
-        }
-
-        AuthorizationStateHelper.InvalidateStoredAuthorization(
-            _bitwardenClientConfiguration,
-            "Bitwarden account security settings changed on the server. Re-authorize this device to continue.");
-        ResetCachedSession();
-        PersistConfigurationState();
-
-        throw new InvalidOperationException("Stored authorization was invalidated after the server KDF settings changed.");
     }
 
     private async Task RefreshLocalDatabaseAsync()
     {
-        if (_state.GetState() == AutoTypeConfigurationStates.NotConfigured)
-        {
-            throw new InvalidOperationException("Not configured to refresh local database.");
-        }
+        var (session, signIn) = GetStoredSignIn();
 
-        await ValidateAuthorizationStateAsync().ConfigureAwait(false);
-        await RefreshAccessTokenIfNeededAsync();
+        await CheckKeySettingAsync(signIn).ConfigureAwait(false);
+        var accessToken = await GetAccessTokenAsync(session, signIn).ConfigureAwait(false);
 
         string? revisonDate;
         try
         {
-            revisonDate = await GetRevisionDateAsync().ConfigureAwait(false);
+            revisonDate = await BitwardenProtocol.GetRevisionDate(signIn.Server, accessToken).ConfigureAwait(false);
         }
         catch (BitwardenRequestException e) when (e.Kind == BitwardenFailureKind.AccessTokenRejected)
         {
             // The server may withdraw an access token before it expires. Only a refused new one is final.
-            _accessToken = null;
-            await RefreshAccessTokenIfNeededAsync().ConfigureAwait(false);
-            revisonDate = await GetRevisionDateAsync().ConfigureAwait(false);
+            session.AccessToken = null;
+            accessToken = await GetAccessTokenAsync(session, signIn).ConfigureAwait(false);
+            revisonDate = await BitwardenProtocol.GetRevisionDate(signIn.Server, accessToken).ConfigureAwait(false);
         }
 
         if (revisonDate == null)
         {
             throw new BitwardenRequestException(BitwardenFailureKind.UnexpectedResponse);
         }
-        // If I decide to sync the revsion date, I need to do it here
-
-        //if (revisonDate != null)
-        //{
-        //    _bitwardenClientConfiguration.revision_date = revisonDate;
-        //    _save(_bitwardenClientConfiguration);
-        //}
 
         var revDate = Converters.ConvertEpochStringToDateTimeOffset(revisonDate);
 
-        if (_revisionDate is null || revDate > _revisionDate)
+        if (session.RevisionDate is null || revDate > session.RevisionDate)
         {
-            _revisionDate = revDate;
+            session.RevisionDate = revDate;
             // since we dont have a revion date or the rev date is stale
             // lets clear out the data so we get a new fresh copy
-            _syncResponse = null;
+            session.SyncResponse = null;
         }
 
-        if (_syncResponse is null)
+        if (session.SyncResponse is null)
         {
-            SyncResponse? syncResponse = await BitwardenProtocol.GetSync(
-                _bitwardenClientConfiguration!.base_address!,
-                _accessToken!.access_token,
-                _bitwardenClientConfiguration.AllowInvalidCertificates)
-                .ConfigureAwait(false);
+            var syncResponse = await BitwardenProtocol.GetSync(signIn.Server, accessToken).ConfigureAwait(false);
 
             if (syncResponse is null)
             {
@@ -447,24 +466,18 @@ public class BitwardenService : WPFBackgroundService
                 throw new BitwardenRequestException(BitwardenFailureKind.UnsupportedEncryption);
             }
 
-            _syncResponse = syncResponse;
+            session.SyncResponse = syncResponse;
 
-            if (_syncResponseActions is not null)
+            if (!ReferenceEquals(session, _session))
             {
-                foreach (var action in _syncResponseActions)
-                {
-                    action?.Invoke(_syncResponse);
-                }
+                return; // The account changed meanwhile, so these are the logins of the earlier one.
+            }
+
+            foreach (var action in _syncResponseActions)
+            {
+                action?.Invoke(syncResponse);
             }
         }
-    }
-
-    private Task<string?> GetRevisionDateAsync()
-    {
-        return BitwardenProtocol.GetRevisionDate(
-            _bitwardenClientConfiguration.base_address!,
-            _accessToken!.access_token,
-            _bitwardenClientConfiguration.AllowInvalidCertificates);
     }
 
     public async Task<SyncResponse> GetDatabase()
@@ -472,7 +485,7 @@ public class BitwardenService : WPFBackgroundService
         await _syncLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_syncResponse is null)
+            if (_session.SyncResponse is null)
             {
                 // A lasting refusal stays one: a scheduled backup does not ask the server again.
                 if (_status is { State: SyncState.Stopped, Reason: { } reason })
@@ -483,7 +496,7 @@ public class BitwardenService : WPFBackgroundService
                 await SyncAndRecordAsync().ConfigureAwait(false);
             }
 
-            return _syncResponse ?? throw new ArgumentNullException(nameof(_syncResponse));
+            return _session.SyncResponse ?? throw new InvalidOperationException("The account changed during the sync.");
         }
         finally
         {
@@ -494,6 +507,30 @@ public class BitwardenService : WPFBackgroundService
     public void RegisterOnDatabaseUpdated(Action<SyncResponse> onDatabaseUpdated)
     {
         _syncResponseActions.Add(onDatabaseUpdated);
+    }
+
+    /// <summary>The rule for every sign-in and sync: not below the limit, and not below what this account had before.</summary>
+    private void EnsureStrongEnough(PreLoginResponse preLogin)
+    {
+        if (preLogin.KdfIterations < KeyDerivationLimits.MinPbkdf2Iterations)
+        {
+            throw new BitwardenRequestException(BitwardenFailureKind.KeyDerivationTooWeak);
+        }
+
+        if (_bitwardenClientConfiguration is { last_known_kdf: 0, last_known_kdf_iterations: { } known } && preLogin.KdfIterations < known)
+        {
+            throw new BitwardenRequestException(
+                BitwardenFailureKind.KeyDerivationWeakened,
+                question: new WeakerKeyQuestion(known, preLogin.KdfIterations));
+        }
+    }
+
+    private async Task<PreLoginResponse> GetPreLoginForSignInAsync(ServerConnection server)
+    {
+        var preLogin = await BitwardenProtocol.PostPreLogin(server, _bitwardenClientConfiguration.email!).ConfigureAwait(false);
+        EnsureSupportedKeyDerivation(preLogin);
+        EnsureStrongEnough(preLogin);
+        return preLogin;
     }
 
     private static void EnsureSupportedKeyDerivation([NotNull] PreLoginResponse? preLogin)
@@ -524,18 +561,17 @@ public class BitwardenService : WPFBackgroundService
 
         EnsureDeviceIdentity();
 
-        var preLogin = await GetCurrentPreLoginAsync().ConfigureAwait(false);
-        EnsureSupportedKeyDerivation(preLogin);
+        var server = _bitwardenClientConfiguration.GetServerConnection();
+        var preLogin = await GetPreLoginForSignInAsync(server).ConfigureAwait(false);
 
         var masterKey = BitwardenCrypto.DeriveMasterKey(masterPassword, _bitwardenClientConfiguration.email!, preLogin.KdfIterations);
 
         var tokenResponse = await BitwardenProtocol.PostAccessTokenFromAPIKey(
-            _bitwardenClientConfiguration.base_address!,
+            server,
             clientId,
             clientSecret,
             _bitwardenClientConfiguration.device_name!,
-            _bitwardenClientConfiguration.device_identifier!,
-            _bitwardenClientConfiguration.AllowInvalidCertificates)
+            _bitwardenClientConfiguration.device_identifier!)
             .ConfigureAwait(false);
 
         var encryptionKey = DecryptProtectedKey(masterKey, tokenResponse?.Key)
@@ -549,9 +585,7 @@ public class BitwardenService : WPFBackgroundService
             clientId: clientId,
             clientSecret: clientSecret);
 
-        ResetCachedSession();
-        PersistConfigurationState();
-        OnSettingsChanged();
+        OnAuthorized(server);
         await SyncNowAsync().ConfigureAwait(false);
         return true;
     }
@@ -566,8 +600,8 @@ public class BitwardenService : WPFBackgroundService
 
         EnsureDeviceIdentity();
 
-        var preLogin = await GetCurrentPreLoginAsync().ConfigureAwait(false);
-        EnsureSupportedKeyDerivation(preLogin);
+        var server = _bitwardenClientConfiguration.GetServerConnection();
+        var preLogin = await GetPreLoginForSignInAsync(server).ConfigureAwait(false);
 
         var masterKey = BitwardenCrypto.DeriveMasterKey(masterPassword, _bitwardenClientConfiguration.email!, preLogin.KdfIterations);
         var masterPasswordHash = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, Encoding.ASCII.GetBytes(masterPassword));
@@ -576,54 +610,124 @@ public class BitwardenService : WPFBackgroundService
         if (string.IsNullOrWhiteSpace(twoFactorToken))
         {
             tokenResponse = await BitwardenProtocol.PostAccessTokenFromMasterPasswordHash(
-                _bitwardenClientConfiguration.base_address!,
+                server,
                 _bitwardenClientConfiguration.email!,
                 masterPasswordHash,
                 _bitwardenClientConfiguration.device_identifier!,
-                _bitwardenClientConfiguration.device_name!,
-                _bitwardenClientConfiguration.AllowInvalidCertificates)
+                _bitwardenClientConfiguration.device_name!)
                 .ConfigureAwait(false);
         }
         else
         {
             tokenResponse = await BitwardenProtocol.PostAccessTokenFromMasterPasswordHash(
-                _bitwardenClientConfiguration.base_address!,
+                server,
                 _bitwardenClientConfiguration.email!,
                 masterPasswordHash,
                 twoFactorToken,
                 _bitwardenClientConfiguration.device_identifier!,
-                _bitwardenClientConfiguration.device_name!,
-                _bitwardenClientConfiguration.AllowInvalidCertificates)
+                _bitwardenClientConfiguration.device_name!)
                 .ConfigureAwait(false);
         }
 
         var encryptionKey = DecryptProtectedKey(masterKey, tokenResponse?.Key)
             ?? throw new BitwardenRequestException(BitwardenFailureKind.PasswordRejected);
 
+        if (string.IsNullOrEmpty(tokenResponse?.refresh_token))
+        {
+            throw new BitwardenRequestException(BitwardenFailureKind.UnexpectedResponse);
+        }
+
         AuthorizationStateHelper.ApplySuccessfulAuthorization(
             _bitwardenClientConfiguration,
             AuthorizationMethodKinds.Password,
             encryptionKey,
             preLogin,
-            refreshToken: tokenResponse!.refresh_token);
+            refreshToken: tokenResponse.refresh_token);
 
-        ResetCachedSession();
-        PersistConfigurationState();
-        OnSettingsChanged();
+        OnAuthorized(server);
         await SyncNowAsync().ConfigureAwait(false);
         return true;
+    }
+
+    private void OnAuthorized(ServerConnection server)
+    {
+        lock (_accountLock)
+        {
+            _bitwardenClientConfiguration.authorization_address = server.Address;
+            ResetCachedSession();
+        }
+
+        PersistConfigurationState();
+        OnSettingsChanged();
+    }
+
+    /// <summary>
+    /// Saves the account settings. A stored sign-in belongs to one account on one server, so it is dropped when one of
+    /// them changes.
+    /// </summary>
+    public void SaveAccount(string? address, string? email)
+    {
+        lock (_accountLock)
+        {
+            var configuration = _bitwardenClientConfiguration;
+            var changed = !string.Equals(configuration.base_address, address, StringComparison.Ordinal)
+                || !string.Equals(configuration.email, email, StringComparison.OrdinalIgnoreCase);
+            if (changed)
+            {
+                AuthorizationStateHelper.InvalidateStoredAuthorization(configuration, "Account settings changed. Re-authorize this device to continue.");
+                configuration.authorization_address = null;
+                ResetCachedSession();
+            }
+
+            configuration.base_address = address;
+            configuration.email = email;
+        }
+
+        PersistConfigurationState();
+        OnSettingsChanged();
+    }
+
+    /// <summary>The user said yes to this question, and to nothing else.</summary>
+    public void Accept(ServerQuestion question)
+    {
+        lock (_accountLock)
+        {
+            var configuration = _bitwardenClientConfiguration;
+            switch (question)
+            {
+                case CertificateQuestion { Certificate: var certificate }:
+                    configuration.trusted_certificate_server = certificate.Server;
+                    configuration.trusted_certificate_sha256 = certificate.Sha256;
+                    break;
+                case PlainHttpQuestion { Server: var server }:
+                    configuration.confirmed_http_server = server;
+                    break;
+                case WeakerKeyQuestion weaker when configuration.last_known_kdf_iterations == weaker.KnownIterations:
+                    configuration.last_known_kdf_iterations = weaker.AskedIterations;
+                    break;
+            }
+        }
+
+        _save(_bitwardenClientConfiguration);
+        OnSettingsChanged();
+    }
+
+    /// <summary>From now on only certificates that Windows trusts.</summary>
+    public void ForgetTrustedCertificate()
+    {
+        lock (_accountLock)
+        {
+            _bitwardenClientConfiguration.trusted_certificate_server = null;
+            _bitwardenClientConfiguration.trusted_certificate_sha256 = null;
+        }
+
+        _save(_bitwardenClientConfiguration);
+        OnSettingsChanged();
     }
 
     public void ClearStoredAuthorization(bool clearApiCredentials)
     {
         AuthorizationStateHelper.ClearStoredAuthorization(_bitwardenClientConfiguration, clearApiCredentials);
-        ResetCachedSession();
-        PersistConfigurationState();
-    }
-
-    public void InvalidateStoredAuthorization(string reason)
-    {
-        AuthorizationStateHelper.InvalidateStoredAuthorization(_bitwardenClientConfiguration, reason);
         ResetCachedSession();
         PersistConfigurationState();
     }

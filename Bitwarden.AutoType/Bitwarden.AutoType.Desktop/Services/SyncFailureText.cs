@@ -20,6 +20,7 @@ public static class SyncFailureText
         {
             BitwardenFailureKind.NetworkUnavailable => "The server cannot be reached.",
             BitwardenFailureKind.SecureConnectionFailed => "A secure connection to the server could not be made, so check its certificate.",
+            BitwardenFailureKind.CertificateNotTrusted => "Windows does not trust the certificate of the server, so AutoType sends nothing until you answer the question in Settings.",
             BitwardenFailureKind.ServerUnavailable => "The server has a problem at the moment.",
             BitwardenFailureKind.TooManyRequests => "The server asked AutoType to wait before it tries again.",
             BitwardenFailureKind.PasswordRejected => "The email address or master password is not correct.",
@@ -31,6 +32,11 @@ public static class SyncFailureText
             BitwardenFailureKind.ClientVersionMissing => "The server refused the sign-in because AutoType's version number did not reach it.",
             BitwardenFailureKind.UnsupportedEncryption => "This account uses Bitwarden's newer encryption, which this version of AutoType cannot read.",
             BitwardenFailureKind.UnsupportedKeyDerivation => "This account uses the Argon2id key setting, which this version of AutoType cannot use.",
+            BitwardenFailureKind.KeyDerivationTooWeak => "The server asks for a protection of your master password that is too weak, so AutoType sent nothing made from it.",
+            BitwardenFailureKind.KeyDerivationWeakened => "The server asks for a weaker protection of your master password than before, so AutoType stopped until you answer the question in Settings.",
+            BitwardenFailureKind.AddressNotValid => "The server address is not complete, because it has to start with https://.",
+            BitwardenFailureKind.HttpNotConfirmed => "The server address uses http, which is not encrypted, so AutoType sends nothing until you answer the question in Settings.",
+            BitwardenFailureKind.SignInForAnotherServer => "The saved sign-in belongs to another server address, so authorize this device again.",
             _ when statusCode is { } code => $"The server gave an answer that AutoType does not understand (HTTP {(int)code}).",
             _ => "The server gave an answer that AutoType does not understand.",
         };

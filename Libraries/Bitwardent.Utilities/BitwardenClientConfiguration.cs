@@ -1,7 +1,8 @@
-﻿// See https://aka.ms/new-console-template for more information
+// See https://aka.ms/new-console-template for more information
 
 using System.Text.Json.Serialization;
 using Bitwarden.Core;
+using Bitwarden.Core.API;
 
 namespace Bitwarden.Utilities;
 
@@ -15,6 +16,16 @@ public static class StringUtilities
 
 public static class BitwardenClientConfigurationExtensions
 {
+    public static ServerConnection GetServerConnection(this BitwardenClientConfiguration source)
+    {
+        return new ServerConnection(
+            source.base_address ?? string.Empty,
+            source is { trusted_certificate_server: { } server, trusted_certificate_sha256: { } sha256 }
+                ? new TrustedCertificate(server, sha256)
+                : null,
+            source.confirmed_http_server);
+    }
+
     public static bool Validate(this BitwardenClientConfiguration source)
     {
         if (source is null) { return false; }
@@ -190,12 +201,23 @@ public class BitwardenClientConfiguration : IBitwardenClientConfiguration
     [JsonConverter(typeof(ProtectedDataConverter))] public string? device_identifier { get; set; }
 
     /// <summary>
-    /// Gets or sets whether to allow invalid/self-signed SSL certificates.
-    /// Set to true for self-hosted Bitwarden instances with self-signed certificates.
-    /// WARNING: This disables SSL certificate validation. Only use with servers you trust.
+    /// Gets or sets the server address that the stored authorization was made for. It is never sent to another one.
     /// </summary>
-    /// <value>
-    /// True to allow invalid certificates, false to enforce validation. Default: true for backward compatibility.
-    /// </value>
-    public bool AllowInvalidCertificates { get; set; } = true;
+    [JsonConverter(typeof(ProtectedDataConverter))] public string? authorization_address { get; set; }
+
+    /// <summary>
+    /// Gets or sets the server (host and port) with a certificate that the user accepted although Windows does not trust
+    /// it. The old setting "AllowInvalidCertificates" is ignored: it was on by default, so it does not show a choice.
+    /// </summary>
+    [JsonConverter(typeof(ProtectedDataConverter))] public string? trusted_certificate_server { get; set; }
+
+    /// <summary>
+    /// Gets or sets the SHA-256 fingerprint of that certificate.
+    /// </summary>
+    public string? trusted_certificate_sha256 { get; set; }
+
+    /// <summary>
+    /// Gets or sets the server (host and port) that the user allowed to be used over http.
+    /// </summary>
+    [JsonConverter(typeof(ProtectedDataConverter))] public string? confirmed_http_server { get; set; }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.IO;
@@ -10,6 +10,7 @@ using System.Windows;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.AutoType.Desktop.Views;
+using Bitwarden.Core.API;
 using Bitwarden.Core.Models;
 using Svg;
 using Forms = System.Windows.Forms;
@@ -43,6 +44,7 @@ public class NotifyIconService : IDisposable
     private Forms.ToolStripMenuItem? _toggleAutoTypeMenuItem;
     private CancellationTokenSource? _noMatchPulseCancellationTokenSource;
     private bool _isNoMatchPulseActive;
+    private ServerQuestion? _announcedQuestion;
 
     public NotifyIconService(
         Forms.NotifyIcon notifyIcon, 
@@ -160,6 +162,7 @@ public class NotifyIconService : IDisposable
         _autoTypeViewModel.NoMatchDetected += AutoTypeViewModel_NoMatchDetected;
         _state.StateChanged += OnConfigurationStateChanged;
         _bitwardenService.StatusChanged += OnSyncStatusChanged;
+        OnSyncStatusChanged(this, _bitwardenService.Status); // the first sync may be over already
 
         _app.Deactivated += async (s, e) =>
         {
@@ -227,7 +230,22 @@ public class NotifyIconService : IDisposable
             _lastIssueIsSyncFailure = false;
         }
 
+        if (status.State == SyncState.Connected)
+        {
+            _announcedQuestion = null;
+        }
+        else if (status is { Question: { } question, Message: { } message } && question != _announcedQuestion)
+        {
+            _announcedQuestion = question;
+            QueueNotification("Auto-type needs your answer", message);
+        }
+
         QueueTrayStateRefresh();
+    }
+
+    private void QueueNotification(string title, string message)
+    {
+        Application.Current?.Dispatcher.BeginInvoke(() => ShowBalloonNotification(title, message, Forms.ToolTipIcon.Warning));
     }
 
     /// <summary>A problem with the connection comes first, because nothing else works without it.</summary>

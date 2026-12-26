@@ -20,17 +20,6 @@ public class OperationFailureFormatterTests
     }
 
     [Fact]
-    public void FormatMapsAuthorizationInvalidationToReauthorizationRequired()
-    {
-        var failure = OperationFailureFormatter.Format(
-            "Sync failed",
-            new InvalidOperationException("Stored authorization was invalidated after the server KDF settings changed."));
-
-        Assert.Equal("Re-authorization required", failure.Summary);
-        Assert.Contains("Re-authorize this device", failure.Detail);
-    }
-
-    [Fact]
     public void FormatMapsCryptographicFailuresToPasswordGuidance()
     {
         var failure = OperationFailureFormatter.Format("Decryption failed", new CryptographicException("bad password"));

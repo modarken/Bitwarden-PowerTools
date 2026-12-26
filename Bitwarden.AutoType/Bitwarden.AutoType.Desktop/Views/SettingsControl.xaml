@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="Bitwarden.AutoType.Desktop.Views.SettingsControl"
+<UserControl x:Class="Bitwarden.AutoType.Desktop.Views.SettingsControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -9,6 +9,36 @@
              d:DesignHeight="700" d:DesignWidth="800">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,0,0,8">
+            <Border Padding="14" Margin="0,0,0,12" BorderThickness="2" CornerRadius="6" BorderBrush="Orange"
+                    Visibility="{Binding IsQuestionVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding Question.Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Question.Text}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <TextBlock Text="{Binding Question.Facts}" TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="20">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Question.Facts}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{Binding Question.Advice}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button Content="No"
+                                Command="{Binding DeclineQuestionCommand}"
+                                MinWidth="80"
+                                Margin="0,0,8,0"
+                                Style="{DynamicResource MahApps.Styles.Button.Square}" />
+                        <Button Content="{Binding Question.AcceptLabel}"
+                                Command="{Binding AcceptQuestionCommand}"
+                                Style="{DynamicResource MahApps.Styles.Button}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
             <Border Padding="14" Margin="0,0,0,12" BorderThickness="1" CornerRadius="6" BorderBrush="#33000000">
                 <StackPanel>
                     <TextBlock Text="Account Settings" FontSize="16" FontWeight="SemiBold" />
@@ -32,24 +62,23 @@
                         <TextBlock Text="Base Address:" Grid.Row="0" Grid.Column="0" Margin="0,0,0,8" VerticalAlignment="Center" />
                         <TextBox Grid.Row="0" Grid.Column="2"
                                  Margin="0,0,0,8"
-                                 Text="{Binding BitwardenClientConfiguration.base_address, Mode=TwoWay}"
+                                 Text="{Binding BaseAddress, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource MahApps.Styles.TextBox}" />
 
                         <TextBlock Text="Email:" Grid.Row="1" Grid.Column="0" Margin="0,0,0,8" VerticalAlignment="Center" />
                         <TextBox Grid.Row="1" Grid.Column="2"
                                  Margin="0,0,0,8"
-                                 Text="{Binding BitwardenClientConfiguration.email, Mode=TwoWay}"
+                                 Text="{Binding Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource MahApps.Styles.TextBox}" />
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" />
-                        <CheckBox Grid.Row="2" Grid.Column="2"
-                                  Margin="0,0,0,4"
-                                  IsChecked="{Binding BitwardenClientConfiguration.AllowInvalidCertificates, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
-                            <StackPanel Orientation="Horizontal">
-                                <iconPacks:PackIconMaterial Kind="ShieldAlert" Foreground="Orange" Width="16" Height="16" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Allow Invalid SSL Certificates (for self-hosted with self-signed certs)" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </CheckBox>
+                        <StackPanel Grid.Row="2" Grid.Column="2"
+                                    Visibility="{Binding IsTrustedCertificateVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock Text="{Binding TrustedCertificateText}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4" />
+                            <Button Content="Stop Accepting It"
+                                    Command="{Binding ForgetTrustedCertificateCommand}"
+                                    HorizontalAlignment="Left"
+                                    Style="{DynamicResource MahApps.Styles.Button}" />
+                        </StackPanel>
                     </Grid>
 
                     <WrapPanel Margin="0,12,0,0">
