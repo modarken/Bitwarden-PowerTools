@@ -221,7 +221,7 @@ public class HotkeyDecisionTests
     [InlineData("", false, "{TOTP}{ENTER}")]
     public void TypesAsMuchAsTheLoginHas(string user, bool hasPassword, string expected)
     {
-        Assert.Equal(expected, LoginIndex.GetSequence(new LoginInfo("1", "Name", user) { HasPassword = hasPassword, HasCode = true }));
+        Assert.Equal(expected, LoginIndex.GetStandardSequence(new LoginInfo("1", "Name", user) { HasPassword = hasPassword, HasCode = true }));
     }
 
     private static PickerRequest Choose(HotkeySituation situation)

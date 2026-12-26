@@ -131,7 +131,7 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
         foreach (var mark in situation.Marks.OrderByDescending(mark => mark.IsForPath).Where(mark => !IsKnown(mark.Login.Id)))
         {
             var remembered = rests ? null : situation.Remembered.FirstOrDefault(login => login.Id == mark.Login.Id);
-            known.Add((CreateRow(mark.Login, LoginOrigin.Bitwarden, remembered, isFirstTime: !mark.IsForPath && !WasRun(remembered)),
+            known.Add((CreateRow(index, mark.Login, LoginOrigin.Bitwarden, remembered, isFirstTime: !mark.IsForPath && !WasRun(remembered)),
                 !isShared && (mark.IsForPath ? remembered?.TypesAtOnce != false : MayTypeAtOnce(remembered))));
         }
 
@@ -139,7 +139,7 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
         {
             if (!IsKnown(remembered.Id) && index.Find(remembered.Id) is { } login)
             {
-                known.Add((CreateRow(login, LoginOrigin.Remembered, remembered, isFirstTime: !WasRun(remembered)), !isShared && MayTypeAtOnce(remembered)));
+                known.Add((CreateRow(index, login, LoginOrigin.Remembered, remembered, isFirstTime: !WasRun(remembered)), !isShared && MayTypeAtOnce(remembered)));
             }
         }
 
@@ -166,7 +166,7 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
         var isAll = situation.Cover == SearchCover.AllLogins;
         LoginInfo[] covered = [.. index.Logins.Where(login => isAll || login.IsFavourite)];
         var guesses = LoginGuess.Find(covered.Where(login => !known.Any(row => row.Login.Id == login.Id)), situation.Title, situation.Program)
-            .Select(login => CreateRow(login, LoginOrigin.Guess, null, isFirstTime: true)).ToList();
+            .Select(login => CreateRow(index, login, LoginOrigin.Guess, null, isFirstTime: true)).ToList();
         return new PickerRequest(situation.Title, situation.Program, known, guesses, [.. covered.Select(FindRow)])
         {
             SearchedWords = (isAll, covered.Length) switch
@@ -183,16 +183,16 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
         // Found by the search, a login types the same as in the list above.
         PickerRow FindRow(LoginInfo login)
         {
-            return known.FirstOrDefault(row => row.Login.Id == login.Id) ?? CreateRow(login, LoginOrigin.Search, null, isFirstTime: true);
+            return known.FirstOrDefault(row => row.Login.Id == login.Id) ?? CreateRow(index, login, LoginOrigin.Search, null, isFirstTime: true);
         }
     }
 
     private static bool WasRun(RememberedLogin? login) => login is { Titles.Count: > 0 };
 
     /// <summary>The first run in a program does not press Enter, so that the user can look at the fields before.</summary>
-    private static PickerRow CreateRow(LoginInfo login, LoginOrigin origin, RememberedLogin? remembered, bool isFirstTime)
+    private static PickerRow CreateRow(LoginIndex index, LoginInfo login, LoginOrigin origin, RememberedLogin? remembered, bool isFirstTime)
     {
-        var sequence = LoginIndex.GetSequence(login);
+        var sequence = index.GetSequence(login);
         return new PickerRow(login, origin, isFirstTime || remembered is { PressesEnter: false } ? LoginIndex.WithoutEnter(sequence) : sequence, isFirstTime);
     }
 }
