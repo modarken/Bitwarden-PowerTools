@@ -377,14 +377,24 @@ public class BitwardenService : WPFBackgroundService
         lock (_accountLock)
         {
             var configuration = _bitwardenClientConfiguration;
-            if (connection.Server is { } server
-                && _windowsCheck.HasTrusted(server)
-                && configuration.base_address == connection.Address
-                && configuration.windows_trusted_server != server)
+            if (connection.Server is not { } server
+                || !_windowsCheck.HasTrusted(server)
+                || configuration.base_address != connection.Address
+                || (configuration.RefusesOtherCertificates(server) && configuration.trusted_certificate_server != server))
             {
-                configuration.windows_trusted_server = server;
-                _save(configuration);
+                return;
             }
+
+            configuration.windows_trusted_server = server;
+            configuration.asks_about_certificate_again = false;
+            if (configuration.trusted_certificate_server == server)
+            {
+                // It was accepted when there was nothing better, perhaps in a foreign network.
+                configuration.trusted_certificate_server = null;
+                configuration.trusted_certificate_sha256 = null;
+            }
+
+            _save(configuration);
         }
     }
 
@@ -748,7 +758,7 @@ public class BitwardenService : WPFBackgroundService
         return changed;
     }
 
-    /// <summary>The user said yes to this question, and to nothing else.</summary>
+    /// <summary>The user said yes to this question, and to nothing else. A yes that comes too late does nothing.</summary>
     public void Accept(ServerQuestion question)
     {
         lock (_accountLock)
@@ -756,9 +766,11 @@ public class BitwardenService : WPFBackgroundService
             var configuration = _bitwardenClientConfiguration;
             switch (question)
             {
-                case CertificateQuestion { Certificate: var certificate }:
+                case CertificateQuestion { Certificate: var certificate } when !configuration.RefusesOtherCertificates(certificate.Server):
                     configuration.trusted_certificate_server = certificate.Server;
                     configuration.trusted_certificate_sha256 = certificate.Sha256;
+                    configuration.windows_trusted_server = null;
+                    configuration.asks_about_certificate_again = false;
                     break;
                 case PlainHttpQuestion { Server: var server }:
                     configuration.confirmed_http_server = server;
@@ -797,7 +809,7 @@ public class BitwardenService : WPFBackgroundService
             AuthorizationStateHelper.ClearStoredAuthorization(_bitwardenClientConfiguration, clearApiCredentials);
             if (_bitwardenClientConfiguration.windows_trusted_server is { } server)
             {
-                _bitwardenClientConfiguration.windows_trusted_server = null;
+                _bitwardenClientConfiguration.asks_about_certificate_again = true;
                 _windowsCheck.Forget(server);
             }
 

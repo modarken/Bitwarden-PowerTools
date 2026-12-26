@@ -123,10 +123,112 @@ public sealed class ServerTrustTests : IDisposable
         settings.MasterPassword = Password;
         await settings.CompleteAuthorization();
         Assert.Equal("Trust this certificate?", settings.Question!.Title);
+        Assert.Contains("Until now this server had a certificate that Windows trusts", settings.Question.Advice);
         settings.AcceptQuestion();
         await settings.CompleteAuthorization();
         Assert.Equal(AutoTypeConfigurationStates.Configured, _state.GetState());
         Assert.Null(configuration.windows_trusted_server);
+    }
+
+    [Fact]
+    public async Task CertificateAcceptedEarlierEndsWhenWindowsTrustsTheServer()
+    {
+        var accepted = LoopbackServer.CreateCertificate();
+        var proper = LoopbackServer.CreateCertificate();
+        _windows.Trusted.Add(proper);
+        var server = StartServer(accepted);
+        var configuration = CreateConfiguration(server);
+        var service = CreateService(configuration);
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+        service.Accept(service.Status.Question!);
+
+        server.Certificate = proper;
+        await service.SyncNowAsync();
+        var requests = server.Requests.Count;
+        server.Certificate = accepted;
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+
+        Assert.Equal((null, null), (configuration.trusted_certificate_server, configuration.trusted_certificate_sha256));
+        Assert.Equal(BitwardenFailureKind.CertificateNoLongerTrusted, service.Status.Reason);
+        Assert.Equal(requests, server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task YesThatComesAfterTheTrustOfWindowsDoesNothing()
+    {
+        var other = LoopbackServer.CreateCertificate();
+        var proper = LoopbackServer.CreateCertificate();
+        _windows.Trusted.Add(proper);
+        var server = StartServer(other);
+        var configuration = CreateConfiguration(server);
+        var service = CreateService(configuration);
+        var settings = CreateSettings(configuration, service);
+        settings.BeginPasswordAuthorization();
+        settings.MasterPassword = Password;
+        await settings.CompleteAuthorization();
+        var question = new CertificateQuestion(((CertificateQuestion)(await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync())).Question!).Certificate);
+        Assert.True(settings.IsQuestionVisible);
+
+        server.Certificate = proper;
+        await service.SyncNowAsync();
+        Assert.False(settings.IsQuestionVisible);
+        var requests = server.Requests.Count;
+
+        service.Accept(question);
+        server.Certificate = other;
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+
+        Assert.Null(configuration.trusted_certificate_sha256);
+        Assert.Equal(requests, server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task SignOutKeepsTheKnownKeySetting()
+    {
+        var server = StartServer();
+        var configuration = CreateConfiguration(server);
+        var service = CreateService(configuration);
+        service.ClearStoredAuthorization(clearApiCredentials: true);
+        _iterations = 5_000;
+
+        var failure = await Assert.ThrowsAsync<BitwardenRequestException>(() => service.AuthorizeWithPasswordAsync(Password, null));
+
+        Assert.Equal(new WeakerKeyQuestion(600_000, 5_000), failure.Question);
+        Assert.All(server.Requests, r => Assert.Equal(Prelogin, r.Path));
+        Assert.True(service.SaveAccount(server.Address, "other@example.com"));
+        Assert.Null(configuration.last_known_kdf_iterations);
+    }
+
+    [Fact]
+    public async Task SignInWithoutANetworkAfterTheSignOutDoesNotBringTheRefusalBack()
+    {
+        var proper = LoopbackServer.CreateCertificate();
+        _windows.Trusted.Add(proper);
+        var server = StartServer(proper);
+        var configuration = CreateConfiguration(server);
+        var service = CreateService(configuration);
+        await service.SyncNowAsync();
+        service.ClearStoredAuthorization(clearApiCredentials: true);
+
+        server.Dispose();
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.AuthorizeWithPasswordAsync(Password, null));
+
+        Assert.True(configuration.asks_about_certificate_again);
+    }
+
+    [Fact]
+    public async Task ExpiredCertificateIsNamed()
+    {
+        var expired = LoopbackServer.CreateCertificate(validDays: -1);
+        var server = StartServer(expired);
+        var configuration = CreateConfiguration(server);
+        configuration.windows_trusted_server = configuration.GetServerConnection().Server;
+        var service = CreateService(configuration);
+
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+
+        Assert.Equal((BitwardenFailureKind.CertificateExpired, SyncState.Retrying), (service.Status.Reason!.Value, service.Status.State));
+        Assert.Null(service.Status.Question);
     }
 
     [Theory]

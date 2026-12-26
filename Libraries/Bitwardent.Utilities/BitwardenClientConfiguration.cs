@@ -24,7 +24,14 @@ public static class BitwardenClientConfigurationExtensions
                 ? new TrustedCertificate(server, sha256)
                 : null,
             source.confirmed_http_server,
-            source.windows_trusted_server);
+            source.windows_trusted_server,
+            source.asks_about_certificate_again);
+    }
+
+    /// <summary>True when Windows trusted this server (host and port), and the user did not sign out since.</summary>
+    public static bool RefusesOtherCertificates(this BitwardenClientConfiguration source, string? server)
+    {
+        return server is not null && source.windows_trusted_server == server && !source.asks_about_certificate_again;
     }
 
     public static bool Validate(this BitwardenClientConfiguration source)
@@ -227,6 +234,12 @@ public class BitwardenClientConfiguration : IBitwardenClientConfiguration
     /// this server can be accepted by a click, until the stored authorization is cleared.
     /// </summary>
     [JsonConverter(typeof(ProtectedDataConverter))] public string? windows_trusted_server { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the user cleared the stored authorization since then, so that another
+    /// certificate of that server may be asked about.
+    /// </summary>
+    public bool asks_about_certificate_again { get; set; }
 
     /// <summary>
     /// Read from the files of versions up to 1.4.1 and never written. "true" was the default, so only "false" shows a choice.

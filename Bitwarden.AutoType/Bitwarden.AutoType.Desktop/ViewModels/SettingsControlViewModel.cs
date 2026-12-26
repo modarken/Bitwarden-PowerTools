@@ -159,7 +159,7 @@ public partial class SettingsControlViewModel
         CanClearStoredAuthorization = BitwardenClientConfiguration is not null
             && (!BitwardenClientConfiguration.encryption_key.IsNullOrEmpty()
                 || BitwardenClientConfiguration.HasStoredAuthorizationMaterial()
-                || BitwardenClientConfiguration.windows_trusted_server is not null
+                || BitwardenClientConfiguration.RefusesOtherCertificates(BitwardenClientConfiguration.windows_trusted_server)
                 || !string.IsNullOrWhiteSpace(BitwardenClientConfiguration.authorization_method)
                 || BitwardenClientConfiguration.authorization_invalidated);
 
@@ -177,9 +177,18 @@ public partial class SettingsControlViewModel
     {
         lock (_questionLock)
         {
-            if (_openQuestion is not null && (SyncStatus.State != SyncState.Connected || _signInQuestion is not null))
+            // Since then Windows trusted the server.
+            var isTooLate = _openQuestion is CertificateQuestion { Certificate.Server: var server }
+                && BitwardenClientConfiguration?.RefusesOtherCertificates(server) == true;
+            if (_openQuestion is not null && !isTooLate && (SyncStatus.State != SyncState.Connected || _signInQuestion is not null))
             {
                 return;
+            }
+
+            if (isTooLate)
+            {
+                _signInQuestion = null;
+                question = SyncStatus.Question;
             }
 
             _openQuestion = question == _declinedQuestion ? null : question;

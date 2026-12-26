@@ -20,6 +20,9 @@ public sealed record ServerCertificate(
     bool IsForAnotherName,
     bool ReplacesTrusted)
 {
+    /// <summary>True when Windows trusted the certificate that this server had before.</summary>
+    public bool WasTrustedByWindows { get; init; }
+
     internal static ServerCertificate From(string server, X509Certificate2 certificate, SslPolicyErrors errors, TrustedCertificate? trusted)
     {
         return new ServerCertificate(
@@ -62,11 +65,13 @@ public sealed record WeakerKeyQuestion(int KnownIterations, int AskedIterations)
 /// <param name="TrustedCertificate">Counts only for the server it names.</param>
 /// <param name="ConfirmedHttpServer">The server (host and port) that the user allowed to be used over http.</param>
 /// <param name="WindowsTrustedServer">The server (host and port) whose certificate Windows trusted before.</param>
+/// <param name="AsksAgain">The user signed out since then, so another certificate of that server is not refused at once.</param>
 public sealed record ServerConnection(
     string Address,
     TrustedCertificate? TrustedCertificate = null,
     string? ConfirmedHttpServer = null,
-    string? WindowsTrustedServer = null)
+    string? WindowsTrustedServer = null,
+    bool AsksAgain = false)
 {
     public WindowsCertificateCheck Windows { get; init; } = WindowsCertificateCheck.Default;
 
@@ -124,9 +129,8 @@ public sealed record ServerConnection(
             return true;
         }
 
-        throw new CertificateNotTrustedException(server == WindowsTrustedServer
-            ? null
-            : ServerCertificate.From(server, certificate, errors, TrustedCertificate));
+        var question = ServerCertificate.From(server, certificate, errors, TrustedCertificate) with { WasTrustedByWindows = server == WindowsTrustedServer };
+        throw new CertificateNotTrustedException(question, isRefused: question.WasTrustedByWindows && !AsksAgain);
     }
 
     private static bool IsThisComputer(Uri uri)
@@ -144,8 +148,11 @@ internal sealed class RedirectedToAnotherServerException(string host) : Exceptio
     public string Host { get; } = host;
 }
 
-/// <summary>Carries the certificate out of the handshake, or null when the user is not asked about it.</summary>
-internal sealed class CertificateNotTrustedException(ServerCertificate? certificate) : Exception("The certificate is not trusted.")
+/// <summary>Carries the certificate out of the handshake.</summary>
+/// <param name="isRefused">The user is not asked.</param>
+internal sealed class CertificateNotTrustedException(ServerCertificate certificate, bool isRefused) : Exception("The certificate is not trusted.")
 {
-    public ServerCertificate? Certificate { get; } = certificate;
+    public ServerCertificate Certificate { get; } = certificate;
+
+    public bool IsRefused { get; } = isRefused;
 }

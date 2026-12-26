@@ -55,20 +55,22 @@ public static class ServerQuestionText
             $"Valid: {Date(certificate.NotBefore)} to {Date(certificate.NotAfter)}",
             $"SHA-256 fingerprint: {FormatFingerprint(certificate.Sha256)}");
 
-        const string Advice = "Say yes only if this is your own server and its certificate has this fingerprint. Otherwise somebody may be pretending to be your server.";
+        var advice = certificate.WasTrustedByWindows
+            ? "Until now this server had a certificate that Windows trusts. Say yes only if you put this one there yourself, and not in a foreign network."
+            : "Say yes only if this is your own server and its certificate has this fingerprint. Otherwise somebody may be pretending to be your server.";
 
         return certificate.ReplacesTrusted
             ? new ServerQuestionInfo(
                 "The certificate of your server has changed. Trust the new one?",
                 $"{certificate.Server} shows another certificate than the one you accepted, and Windows does not trust it. {problem} AutoType sends nothing to it until you agree.",
                 facts,
-                Advice,
+                advice,
                 "Yes, Trust the New One")
             : new ServerQuestionInfo(
                 "Trust this certificate?",
                 $"Windows does not trust the certificate of {certificate.Server}. {problem} AutoType sends nothing to it until you agree.",
                 facts,
-                Advice,
+                advice,
                 "Yes, Trust This One");
     }
 
