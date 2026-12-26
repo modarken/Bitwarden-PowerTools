@@ -159,6 +159,7 @@ public partial class SettingsControlViewModel
         CanClearStoredAuthorization = BitwardenClientConfiguration is not null
             && (!BitwardenClientConfiguration.encryption_key.IsNullOrEmpty()
                 || BitwardenClientConfiguration.HasStoredAuthorizationMaterial()
+                || BitwardenClientConfiguration.windows_trusted_server is not null
                 || !string.IsNullOrWhiteSpace(BitwardenClientConfiguration.authorization_method)
                 || BitwardenClientConfiguration.authorization_invalidated);
 
@@ -354,8 +355,11 @@ public partial class SettingsControlViewModel
         }
         catch (Exception e)
         {
-            _authorizationFailure = SyncFailureText.Describe(e);
-            _signInQuestion = (e as BitwardenRequestException)?.Question;
+            var failure = e as BitwardenRequestException;
+            _authorizationFailure = SyncFailureText.GetAdvice(failure?.Kind) is { } advice
+                ? $"{SyncFailureText.Describe(e)}\n\n{advice}"
+                : SyncFailureText.Describe(e);
+            _signInQuestion = failure?.Question;
         }
 
         if (_signInQuestion is null)

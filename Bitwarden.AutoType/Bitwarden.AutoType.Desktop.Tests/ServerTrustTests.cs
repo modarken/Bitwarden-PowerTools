@@ -1,4 +1,5 @@
 using System.Buffers.Text;
+using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -25,6 +26,7 @@ public sealed class ServerTrustTests : IDisposable
 
     private readonly StateController<AutoTypeConfigurationStates> _state = new();
     private readonly List<IDisposable> _cleanup = [];
+    private readonly FakeWindowsCheck _windows = new();
     private int _iterations = 600_000;
     private int _saves;
 
@@ -75,6 +77,76 @@ public sealed class ServerTrustTests : IDisposable
         Assert.Equal(requests, server.Requests.Count);
         Assert.True(Assert.IsType<CertificateQuestion>(service.Status.Question).Certificate.ReplacesTrusted);
         Assert.NotNull(configuration.refresh_token);
+    }
+
+    [Fact]
+    public async Task ServerThatWindowsTrustedCannotBeReplacedByAYes()
+    {
+        var proper = LoopbackServer.CreateCertificate();
+        var server = StartServer(proper);
+        _windows.Trusted.Add(proper);
+        var configuration = CreateConfiguration(server);
+        var service = CreateService(configuration);
+        var settings = CreateSettings(configuration, service);
+        await service.SyncNowAsync();
+        var requests = server.Requests.Count;
+
+        var other = server.Certificate = LoopbackServer.CreateCertificate();
+        // A new client has a new connection and a new handshake, as after a restart.
+        service = CreateService(JsonSerializer.Deserialize<BitwardenClientConfiguration>(JsonSerializer.Serialize(configuration))!);
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+
+        Assert.Equal(requests, server.Requests.Count);
+        Assert.Equal((SyncState.Retrying, BitwardenFailureKind.CertificateNoLongerTrusted), (service.Status.State, service.Status.Reason!.Value));
+        Assert.Null(service.Status.Question);
+        Assert.False(service.Status.NeedsAttention);
+        Assert.NotNull(service.Status.NextAttempt);
+
+        // A sign-in is refused in the same way, and says what to do.
+        settings.BeginPasswordAuthorization();
+        settings.MasterPassword = Password;
+        await settings.CompleteAuthorization();
+        Assert.Null(settings.Question);
+        Assert.Contains("Clear Stored Authorization", settings.AuthorizationDetailText);
+        Assert.Equal(requests, server.Requests.Count);
+
+        // The right one is back.
+        server.Certificate = proper;
+        await service.SyncNowAsync();
+        Assert.Equal(SyncState.Connected, service.Status.State);
+
+        // Somebody who really changed it signs out first.
+        server.Certificate = other;
+        Assert.True(settings.CanClearStoredAuthorization);
+        settings.ClearStoredAuthorization();
+        settings.BeginPasswordAuthorization();
+        settings.MasterPassword = Password;
+        await settings.CompleteAuthorization();
+        Assert.Equal("Trust this certificate?", settings.Question!.Title);
+        settings.AcceptQuestion();
+        await settings.CompleteAuthorization();
+        Assert.Equal(AutoTypeConfigurationStates.Configured, _state.GetState());
+        Assert.Null(configuration.windows_trusted_server);
+    }
+
+    [Theory]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    public async Task OldChoiceToCheckCertificatesStays(string old, bool asks)
+    {
+        var server = StartServer(LoopbackServer.CreateCertificate());
+        var configuration = JsonSerializer.Deserialize<BitwardenClientConfiguration>(
+            $$"""
+            {"base_address":"{{server.Address}}","email":"user@example.com","encryption_key":"key","refresh_token":"REFRESH",
+             "device_name":"name","device_identifier":"device","AllowInvalidCertificates":{{old}}}
+            """)!;
+        var service = CreateService(configuration);
+
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+
+        Assert.Equal(asks, service.Status.Question is CertificateQuestion);
+        Assert.Empty(server.Requests);
+        Assert.DoesNotContain("AllowInvalid", JsonSerializer.Serialize(configuration));
     }
 
     [Fact]
@@ -513,7 +585,7 @@ public sealed class ServerTrustTests : IDisposable
     private BitwardenService CreateService(BitwardenClientConfiguration configuration)
     {
         _state.SetState(configuration.Validate() ? AutoTypeConfigurationStates.Configured : AutoTypeConfigurationStates.NotConfigured);
-        var service = new BitwardenService(NullLogger<BitwardenService>.Instance, configuration, _ => _saves++, _state);
+        var service = new BitwardenService(NullLogger<BitwardenService>.Instance, configuration, _ => _saves++, _state, windowsCheck: _windows);
         _cleanup.Add(service);
         return service;
     }
@@ -521,6 +593,17 @@ public sealed class ServerTrustTests : IDisposable
     private SettingsControlViewModel CreateSettings(BitwardenClientConfiguration configuration, BitwardenService service)
     {
         return new SettingsControlViewModel(NullLogger<SettingsControlViewModel>.Instance, configuration, _ => { }, service, _state);
+    }
+
+    /// <summary>Says for some certificates that Windows trusts them. The certificate store is not touched.</summary>
+    private sealed class FakeWindowsCheck : WindowsCertificateCheck
+    {
+        public List<X509Certificate2> Trusted { get; } = [];
+
+        protected override SslPolicyErrors GetErrors(X509Certificate2 certificate, SslPolicyErrors errors)
+        {
+            return Trusted.Any(t => t.Thumbprint == certificate.Thumbprint) ? SslPolicyErrors.None : errors;
+        }
     }
 
     /// <summary>A sign-in answer whose vault key opens with the made-up password.</summary>

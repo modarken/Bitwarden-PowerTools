@@ -42,7 +42,7 @@ public static class AuthorizationStateHelper
                 status,
                 syncStatus.State == SyncState.Stopped ? "Status: Sign-in stopped" : "Status: Not connected, trying again",
                 GetMethodText(configuration),
-                reason);
+                SyncFailureText.GetAdvice(syncStatus.Reason) is { } advice ? $"{reason}\n\n{advice}" : reason);
         }
 
         return new AuthorizationStateSnapshot(

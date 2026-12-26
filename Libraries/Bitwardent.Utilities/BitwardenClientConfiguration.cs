@@ -23,7 +23,8 @@ public static class BitwardenClientConfigurationExtensions
             source is { trusted_certificate_server: { } server, trusted_certificate_sha256: { } sha256 }
                 ? new TrustedCertificate(server, sha256)
                 : null,
-            source.confirmed_http_server);
+            source.confirmed_http_server,
+            source.windows_trusted_server);
     }
 
     public static bool Validate(this BitwardenClientConfiguration source)
@@ -207,7 +208,7 @@ public class BitwardenClientConfiguration : IBitwardenClientConfiguration
 
     /// <summary>
     /// Gets or sets the server (host and port) with a certificate that the user accepted although Windows does not trust
-    /// it. The old setting "AllowInvalidCertificates" is ignored: it was on by default, so it does not show a choice.
+    /// it.
     /// </summary>
     [JsonConverter(typeof(ProtectedDataConverter))] public string? trusted_certificate_server { get; set; }
 
@@ -220,4 +221,17 @@ public class BitwardenClientConfiguration : IBitwardenClientConfiguration
     /// Gets or sets the server (host and port) that the user allowed to be used over http.
     /// </summary>
     [JsonConverter(typeof(ProtectedDataConverter))] public string? confirmed_http_server { get; set; }
+
+    /// <summary>
+    /// Gets or sets the server (host and port) whose certificate Windows trusted. From then on no other certificate of
+    /// this server can be accepted by a click, until the stored authorization is cleared.
+    /// </summary>
+    [JsonConverter(typeof(ProtectedDataConverter))] public string? windows_trusted_server { get; set; }
+
+    /// <summary>
+    /// Read from the files of versions up to 1.4.1 and never written. "true" was the default, so only "false" shows a choice.
+    /// </summary>
+    [JsonPropertyName("AllowInvalidCertificates")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? old_allow_invalid_certificates { get; set; }
 }

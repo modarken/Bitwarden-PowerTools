@@ -61,8 +61,18 @@ public sealed record WeakerKeyQuestion(int KnownIterations, int AskedIterations)
 /// <param name="Address">The base address, for example "https://vault.bitwarden.com".</param>
 /// <param name="TrustedCertificate">Counts only for the server it names.</param>
 /// <param name="ConfirmedHttpServer">The server (host and port) that the user allowed to be used over http.</param>
-public sealed record ServerConnection(string Address, TrustedCertificate? TrustedCertificate = null, string? ConfirmedHttpServer = null)
+/// <param name="WindowsTrustedServer">The server (host and port) whose certificate Windows trusted before.</param>
+public sealed record ServerConnection(
+    string Address,
+    TrustedCertificate? TrustedCertificate = null,
+    string? ConfirmedHttpServer = null,
+    string? WindowsTrustedServer = null)
 {
+    public WindowsCertificateCheck Windows { get; init; } = WindowsCertificateCheck.Default;
+
+    /// <summary>Host and port, or null when the address is not one.</summary>
+    public string? Server => Uri.TryCreate(Address, UriKind.Absolute, out var uri) ? GetServer(uri) : null;
+
     /// <summary>The address, or a <see cref="BitwardenRequestException"/> when nothing may be sent to it.</summary>
     internal Uri GetUsableAddress()
     {
@@ -91,24 +101,26 @@ public sealed record ServerConnection(string Address, TrustedCertificate? Truste
 
     /// <summary>
     /// Windows checks first. When that fails, only the certificate that the user accepted for this server will do.
-    /// Any other one ends the handshake, before a request is sent.
+    /// Any other one ends the handshake, before a request is sent. The user is asked about it, but not when Windows
+    /// trusted this server before: then it is most likely the sign-in page of a network, or a false server.
     /// </summary>
     internal bool AcceptCertificate(Uri? requestUri, X509Certificate2? certificate, SslPolicyErrors errors)
     {
-        if (errors == SslPolicyErrors.None)
-        {
-            return true;
-        }
-
         if (requestUri is null || certificate is null)
         {
             return false;
         }
 
         var server = GetServer(requestUri);
-        return new TrustedCertificate(server, certificate.GetCertHashString(HashAlgorithmName.SHA256)) == TrustedCertificate
-            ? true
-            : throw new CertificateNotTrustedException(ServerCertificate.From(server, certificate, errors, TrustedCertificate));
+        if (Windows.Trusts(server, certificate, errors)
+            || new TrustedCertificate(server, certificate.GetCertHashString(HashAlgorithmName.SHA256)) == TrustedCertificate)
+        {
+            return true;
+        }
+
+        throw new CertificateNotTrustedException(server == WindowsTrustedServer
+            ? null
+            : ServerCertificate.From(server, certificate, errors, TrustedCertificate));
     }
 
     private static bool IsThisComputer(Uri uri)
@@ -120,8 +132,8 @@ public sealed record ServerConnection(string Address, TrustedCertificate? Truste
     private static string GetServer(Uri uri) => $"{uri.IdnHost.ToLowerInvariant()}:{uri.Port}";
 }
 
-/// <summary>Carries the certificate out of the handshake.</summary>
-internal sealed class CertificateNotTrustedException(ServerCertificate certificate) : Exception("The certificate is not trusted.")
+/// <summary>Carries the certificate out of the handshake, or null when the user is not asked about it.</summary>
+internal sealed class CertificateNotTrustedException(ServerCertificate? certificate) : Exception("The certificate is not trusted.")
 {
-    public ServerCertificate Certificate { get; } = certificate;
+    public ServerCertificate? Certificate { get; } = certificate;
 }

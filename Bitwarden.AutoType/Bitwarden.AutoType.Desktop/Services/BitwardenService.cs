@@ -22,6 +22,7 @@ public class BitwardenService : WPFBackgroundService
 
     private readonly Action<BitwardenClientConfiguration> _save;
     private readonly StateController<AutoTypeConfigurationStates> _state;
+    private readonly WindowsCertificateCheck _windowsCheck;
     private readonly List<Action<SyncResponse>> _syncResponseActions;
     private readonly SemaphoreSlim _syncLock = new SemaphoreSlim(1, 1);
     private Session _session = new();
@@ -38,8 +39,10 @@ public class BitwardenService : WPFBackgroundService
         BitwardenClientConfiguration bitwardenClientConfiguration,
         Action<BitwardenClientConfiguration> save,
         StateController<AutoTypeConfigurationStates> state,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        WindowsCertificateCheck? windowsCheck = null)
     {
+        _windowsCheck = windowsCheck ?? new WindowsCertificateCheck();
         _timeProvider = timeProvider ?? TimeProvider.System;
         _nextAttempt = new Attempt(_timeProvider.GetTimestamp(), TimeSpan.Zero);
         _status = CreateInitialStatus(state);
@@ -49,6 +52,13 @@ public class BitwardenService : WPFBackgroundService
         _state = state;
         _syncResponseActions = new List<Action<SyncResponse>>();
         _state.StateChanged += OnConfigurationStateChanged;
+
+        if (bitwardenClientConfiguration.old_allow_invalid_certificates == false)
+        {
+            bitwardenClientConfiguration.windows_trusted_server ??= GetServerConnection().Server;
+        }
+
+        bitwardenClientConfiguration.old_allow_invalid_certificates = null;
     }
 
     private static readonly TimeSpan LongestTimer = TimeSpan.FromSeconds(30);
@@ -337,13 +347,44 @@ public class BitwardenService : WPFBackgroundService
             }
 
             return (_session, new SignIn(
-                configuration.GetServerConnection(),
+                GetServerConnection(),
                 configuration.email!,
                 configuration.refresh_token,
                 configuration.client_id ?? string.Empty,
                 configuration.client_secret ?? string.Empty,
                 configuration.device_name!,
                 configuration.device_identifier!));
+        }
+    }
+
+    private ServerConnection GetServerConnection() => _bitwardenClientConfiguration.GetServerConnection() with { Windows = _windowsCheck };
+
+    /// <summary>The first request to a server, before any secret.</summary>
+    private async Task<PreLoginResponse?> GetPreLoginAsync(ServerConnection server, string email)
+    {
+        try
+        {
+            return await BitwardenProtocol.PostPreLogin(server, email).ConfigureAwait(false);
+        }
+        finally
+        {
+            RememberTrustOfWindows(server);
+        }
+    }
+
+    private void RememberTrustOfWindows(ServerConnection connection)
+    {
+        lock (_accountLock)
+        {
+            var configuration = _bitwardenClientConfiguration;
+            if (connection.Server is { } server
+                && _windowsCheck.HasTrusted(server)
+                && configuration.base_address == connection.Address
+                && configuration.windows_trusted_server != server)
+            {
+                configuration.windows_trusted_server = server;
+                _save(configuration);
+            }
         }
     }
 
@@ -397,7 +438,7 @@ public class BitwardenService : WPFBackgroundService
         PreLoginResponse? preLogin;
         try
         {
-            preLogin = await BitwardenProtocol.PostPreLogin(signIn.Server, signIn.Email).ConfigureAwait(false);
+            preLogin = await GetPreLoginAsync(signIn.Server, signIn.Email).ConfigureAwait(false);
         }
         catch (BitwardenRequestException e) when (e.StatusCode is not null)
         {
@@ -536,7 +577,7 @@ public class BitwardenService : WPFBackgroundService
 
     private async Task<PreLoginResponse> GetPreLoginForSignInAsync(ServerConnection server)
     {
-        var preLogin = await BitwardenProtocol.PostPreLogin(server, _bitwardenClientConfiguration.email!).ConfigureAwait(false);
+        var preLogin = await GetPreLoginAsync(server, _bitwardenClientConfiguration.email!).ConfigureAwait(false);
         EnsureSupportedKeyDerivation(preLogin);
         EnsureStrongEnough(preLogin);
         return preLogin;
@@ -570,7 +611,7 @@ public class BitwardenService : WPFBackgroundService
 
         EnsureDeviceIdentity();
 
-        var server = _bitwardenClientConfiguration.GetServerConnection();
+        var server = GetServerConnection();
         var preLogin = await GetPreLoginForSignInAsync(server).ConfigureAwait(false);
 
         var masterKey = BitwardenCrypto.DeriveMasterKey(masterPassword, _bitwardenClientConfiguration.email!, preLogin.KdfIterations);
@@ -609,7 +650,7 @@ public class BitwardenService : WPFBackgroundService
 
         EnsureDeviceIdentity();
 
-        var server = _bitwardenClientConfiguration.GetServerConnection();
+        var server = GetServerConnection();
         var preLogin = await GetPreLoginForSignInAsync(server).ConfigureAwait(false);
 
         var masterKey = BitwardenCrypto.DeriveMasterKey(masterPassword, _bitwardenClientConfiguration.email!, preLogin.KdfIterations);
@@ -744,10 +785,24 @@ public class BitwardenService : WPFBackgroundService
         OnSettingsChanged();
     }
 
+    /// <summary>
+    /// Signs out. This is also the way for somebody who put a certificate of their own on a server that Windows trusted
+    /// before: with nothing stored, the next sign-in asks about it.
+    /// </summary>
     public void ClearStoredAuthorization(bool clearApiCredentials)
     {
-        AuthorizationStateHelper.ClearStoredAuthorization(_bitwardenClientConfiguration, clearApiCredentials);
-        ResetCachedSession();
+        lock (_accountLock)
+        {
+            AuthorizationStateHelper.ClearStoredAuthorization(_bitwardenClientConfiguration, clearApiCredentials);
+            if (_bitwardenClientConfiguration.windows_trusted_server is { } server)
+            {
+                _bitwardenClientConfiguration.windows_trusted_server = null;
+                _windowsCheck.Forget(server);
+            }
+
+            ResetCachedSession();
+        }
+
         PersistConfigurationState();
     }
 

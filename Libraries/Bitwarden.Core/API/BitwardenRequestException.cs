@@ -20,6 +20,7 @@ public enum BitwardenFailureKind
     NetworkUnavailable,
     SecureConnectionFailed,
     CertificateNotTrusted,
+    CertificateNoLongerTrusted,
     ServerUnavailable,
     TooManyRequests,
     UnexpectedResponse,
@@ -86,7 +87,9 @@ public sealed class BitwardenRequestException : Exception
         {
             if (inner is CertificateNotTrustedException { Certificate: var certificate })
             {
-                return new BitwardenRequestException(BitwardenFailureKind.CertificateNotTrusted, question: new CertificateQuestion(certificate));
+                return certificate is null
+                    ? new BitwardenRequestException(BitwardenFailureKind.CertificateNoLongerTrusted)
+                    : new BitwardenRequestException(BitwardenFailureKind.CertificateNotTrusted, question: new CertificateQuestion(certificate));
             }
         }
 
