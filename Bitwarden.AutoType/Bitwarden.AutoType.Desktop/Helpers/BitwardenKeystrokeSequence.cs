@@ -12,7 +12,8 @@ public sealed class BitwardenKeystrokeSequence(
     string sequence,
     IKeystrokeConfiguration? configuration,
     Cipher cipher,
-    Func<string, string?> decryptor) : IKeystrokeProvider
+    Func<string, string?> decryptor,
+    TimeProvider? timeProvider = null) : IKeystrokeProvider
 {
     public IKeystrokeConfiguration Configuration { get; } = configuration ?? new DefaultKeystrokeConfiguration();
 
@@ -39,6 +40,7 @@ public sealed class BitwardenKeystrokeSequence(
             SequencePart.Text text => KeystrokeSequence.FromText(text.Value, isModifierHeld),
             SequencePart.Key key => [key.Keystroke],
             SequencePart.Pause pause => [new EmulatedKeystroke { Delay = pause.Time }],
+            SequencePart.Login { Value: LoginValue.OneTimeCode } => [ProvideOneTimeCode(Read("one-time code", cipher.Login?.Totp))],
             SequencePart.Login login => KeystrokeSequence.FromText(GetValue(login.Value)),
             SequencePart.Field field => KeystrokeSequence.FromText(GetField(field.Name)),
             SequencePart.Unknown unknown => throw new SequenceException($"the rule has {unknown.Token}, which AutoType does not know"),
@@ -55,12 +57,10 @@ public sealed class BitwardenKeystrokeSequence(
             LoginValue.Password => ("password", cipher.Login?.Password),
             LoginValue.Url => ("address", cipher.Login?.Uri ?? cipher.Login?.Uris?.FirstOrDefault()?.Uri),
             LoginValue.Notes => ("notes", cipher.Notes),
-            LoginValue.OneTimeCode => ("one-time code", cipher.Login?.Totp),
             _ => throw new ArgumentOutOfRangeException(nameof(value)),
         };
 
-        var text = Read(what, cipherText);
-        return value == LoginValue.OneTimeCode ? GetOneTimeCode(text) : text;
+        return Read(what, cipherText);
     }
 
     private string GetField(string name)
@@ -86,15 +86,19 @@ public sealed class BitwardenKeystrokeSequence(
         };
     }
 
-    private static string GetOneTimeCode(string secret)
+    private EmulatedKeystroke ProvideOneTimeCode(string secret)
     {
         try
         {
-            return TotpHelper.GenerateTotpCode(secret, DateTime.UtcNow);
+            _ = GetCode(); // shows now whether the secret can be used
         }
         catch (NotSupportedException e)
         {
             throw new SequenceException(e.Message);
         }
+
+        return new EmulatedKeystroke { CreateText = GetCode };
+
+        string GetCode() => TotpHelper.GenerateTotpCode(secret, (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime);
     }
 }

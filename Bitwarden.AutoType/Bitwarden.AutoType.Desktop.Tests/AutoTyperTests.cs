@@ -287,6 +287,21 @@ public class AutoTyperTests
     }
 
     [Fact]
+    public async Task OneTimeCodeIsCalculatedWhenItIsItsTurn()
+    {
+        const string Secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"; // of the examples in RFC 6238
+        var clock = new TestClock(DateTimeOffset.FromUnixTimeSeconds(1111111079));
+        _desktop.OnDelay = () => clock.SetWallClock(_desktop.Items.Count >= 1 && clock.GetUtcNow().ToUnixTimeSeconds() == 1111111079 ? TimeSpan.FromSeconds(30) : TimeSpan.Zero);
+        var early = TotpHelper.GenerateTotpCode(Secret, DateTimeOffset.FromUnixTimeSeconds(1111111079).UtcDateTime);
+        var late = TotpHelper.GenerateTotpCode(Secret, DateTimeOffset.FromUnixTimeSeconds(1111111109).UtcDateTime);
+        Assert.NotEqual(early, late);
+
+        await _typer.TypeAsync(Wanted, "title", new BitwardenKeystrokeSequence("a{TOTP}", null, new Cipher { Login = new() { Totp = Secret } }, value => value, clock));
+
+        Assert.Equal("a" + late, string.Concat(_desktop.Items));
+    }
+
+    [Fact]
     public async Task CharactersThatTheRulePressesWithCtrlAreKeysOfTheLayoutOfTheWindow()
     {
         _desktop.CapsLock = true;

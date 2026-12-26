@@ -30,6 +30,9 @@ public sealed record EmulatedKeystroke
     /// </summary>
     public bool AsKey { get; init; }
 
+    /// <summary>Text that is worked out only when it is its turn, because it gets old: a one-time code.</summary>
+    public Func<string>? CreateText { get; init; }
+
     /// <summary>How long the key stays down. Null for the usual time.</summary>
     public TimeSpan? PressTime { get; init; }
 
@@ -41,7 +44,7 @@ public interface IKeystrokeProvider
 {
     IKeystrokeConfiguration Configuration { get; }
 
-    /// <summary>Everything that is to be typed, worked out before the first key.</summary>
+    /// <summary>Everything that is to be typed, worked out before the first key, except for <see cref="EmulatedKeystroke.CreateText"/>.</summary>
     /// <exception cref="SequenceException">Something is missing or not known, so nothing may be typed.</exception>
     IEnumerable<EmulatedKeystroke> Provide();
 }

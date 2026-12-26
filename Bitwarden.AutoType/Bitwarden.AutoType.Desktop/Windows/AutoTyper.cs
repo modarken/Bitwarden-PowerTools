@@ -123,7 +123,24 @@ public sealed class AutoTyper(ITypingDesktop desktop)
         var keys = new Keys(desktop, target);
         try
         {
-            await TypeAsync(keys, items, keystrokes.Configuration).ConfigureAwait(false);
+            for (var i = 0; i < items.Length; i++)
+            {
+                var isLast = i == items.Length - 1;
+                if (items[i].CreateText is { } createText)
+                {
+                    EmulatedKeystroke[] text = [.. KeystrokeSequence.FromText(createText())];
+                    _ = TryChooseKeys(text, target, isCapsLockOn);
+                    for (var j = 0; j < text.Length; j++)
+                    {
+                        await TypeAsync(keys, text[j], isLast && j == text.Length - 1, keystrokes.Configuration).ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    await TypeAsync(keys, items[i], isLast, keystrokes.Configuration).ConfigureAwait(false);
+                }
+            }
+
             return new TypingResult(TypingEnd.Typed, keys.HasTyped);
         }
         catch (StopException stop)
@@ -209,57 +226,53 @@ public sealed class AutoTyper(ITypingDesktop desktop)
         }
     }
 
-    private async Task TypeAsync(Keys keys, EmulatedKeystroke[] items, IKeystrokeConfiguration configuration)
+    private async Task TypeAsync(Keys keys, EmulatedKeystroke item, bool isLast, IKeystrokeConfiguration configuration)
     {
-        for (var i = 0; i < items.Length; i++)
+        if (item.VirtualKey is byte key)
         {
-            var item = items[i];
-            if (item.VirtualKey is byte key)
+            var addShift = item.WithShift && !keys.IsShiftHeld;
+            if (addShift)
             {
-                var addShift = item.WithShift && !keys.IsShiftHeld;
-                if (addShift)
-                {
-                    keys.Press((byte)VirtualKeys.Shift);
-                }
-
-                if (item.DirectionType == EmulatedKeystrokeTypes.Up)
-                {
-                    keys.Release(key);
-                }
-                else
-                {
-                    keys.Press(key);
-                }
-
-                if (item.DirectionType == EmulatedKeystrokeTypes.Press)
-                {
-                    await desktop.Delay(item.PressTime ?? configuration.PressKeyTime).ConfigureAwait(false);
-                    keys.Release(key);
-                }
-
-                if (i < items.Length - 1)
-                {
-                    await desktop.Delay(configuration.DelayBetweenKeystrokes).ConfigureAwait(false);
-                }
-
-                if (addShift)
-                {
-                    keys.Release((byte)VirtualKeys.Shift);
-                }
+                keys.Press((byte)VirtualKeys.Shift);
             }
-            else if (item.Character is { } character)
+
+            if (item.DirectionType == EmulatedKeystrokeTypes.Up)
             {
-                keys.Type(character);
-                if (i < items.Length - 1)
-                {
-                    // As much time as a key takes, so that slow programs keep up.
-                    await desktop.Delay(configuration.PressKeyTime + configuration.DelayBetweenKeystrokes).ConfigureAwait(false);
-                }
+                keys.Release(key);
             }
-            else if (item.Delay is TimeSpan delay)
+            else
             {
-                await desktop.Delay(delay).ConfigureAwait(false);
+                keys.Press(key);
             }
+
+            if (item.DirectionType == EmulatedKeystrokeTypes.Press)
+            {
+                await desktop.Delay(item.PressTime ?? configuration.PressKeyTime).ConfigureAwait(false);
+                keys.Release(key);
+            }
+
+            if (!isLast)
+            {
+                await desktop.Delay(configuration.DelayBetweenKeystrokes).ConfigureAwait(false);
+            }
+
+            if (addShift)
+            {
+                keys.Release((byte)VirtualKeys.Shift);
+            }
+        }
+        else if (item.Character is { } character)
+        {
+            keys.Type(character);
+            if (!isLast)
+            {
+                // As much time as a key takes, so that slow programs keep up.
+                await desktop.Delay(configuration.PressKeyTime + configuration.DelayBetweenKeystrokes).ConfigureAwait(false);
+            }
+        }
+        else if (item.Delay is TimeSpan delay)
+        {
+            await desktop.Delay(delay).ConfigureAwait(false);
         }
     }
 
