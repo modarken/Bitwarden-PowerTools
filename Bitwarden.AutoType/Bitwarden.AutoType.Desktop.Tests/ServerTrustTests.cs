@@ -54,7 +54,7 @@ public sealed partial class ServerTrustTests : IDisposable
         Assert.Equal(("autotype.test", "autotype.test"), (question.Certificate.Name, question.Certificate.Issuer));
         Assert.Equal(server.Certificate!.GetCertHashString(HashAlgorithmName.SHA256), question.Certificate.Sha256);
         Assert.False(question.Certificate.ReplacesTrusted);
-        Assert.DoesNotContain("AllowInvalid", JsonSerializer.Serialize(configuration));
+        Assert.Contains("\"AllowInvalidCertificates\":false", JsonSerializer.Serialize(configuration));
     }
 
     [Fact]
@@ -248,7 +248,28 @@ public sealed partial class ServerTrustTests : IDisposable
 
         Assert.Equal(asks, service.Status.Question is CertificateQuestion);
         Assert.Empty(server.Requests);
-        Assert.DoesNotContain("AllowInvalid", JsonSerializer.Serialize(configuration));
+
+        // 1.4.1 must not accept any certificate when it comes back, and this version must not take its own "false" for a choice.
+        var saved = JsonSerializer.Serialize(configuration);
+        Assert.Contains("\"AllowInvalidCertificates\":false,\"settings_version\":2", saved);
+        Assert.True(_saves > 0);
+        var again = JsonSerializer.Deserialize<BitwardenClientConfiguration>(saved)!;
+        again.windows_trusted_server = null;
+        CreateService(again);
+        Assert.Null(again.windows_trusted_server);
+    }
+
+    /// <summary>1.4.1 was installed again for a while. It saves only what it knows, with the "false" that it found.</summary>
+    [Fact]
+    public void ComingBackFromTheOldVersionIsTheSafeWay()
+    {
+        var configuration = CreateConfiguration("https://vault.example.com");
+        CreateService(configuration);
+        Assert.Null(configuration.windows_trusted_server);
+
+        configuration.settings_version = null;
+        CreateService(configuration);
+        Assert.Equal(("vault.example.com:443", 2), (configuration.windows_trusted_server, configuration.settings_version));
     }
 
     [Fact]

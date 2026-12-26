@@ -242,9 +242,17 @@ public class BitwardenClientConfiguration : IBitwardenClientConfiguration
     public bool asks_about_certificate_again { get; set; }
 
     /// <summary>
-    /// Read from the files of versions up to 1.4.1 and never written. "true" was the default, so only "false" shows a choice.
+    /// Versions up to 1.4.1 take a missing value as "accept any certificate", so "false" is always written, for the case
+    /// that one of them is installed again. When it is read, "false" shows a choice of the user only while
+    /// <see cref="settings_version"/> is missing. "true" was the default and says nothing.
     /// </summary>
     [JsonPropertyName("AllowInvalidCertificates")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? old_allow_invalid_certificates { get; set; }
+
+    /// <summary>
+    /// Gets or sets the form of this file. Versions up to 1.4.1 do not know the value and drop it when they save.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? settings_version { get; set; }
 }

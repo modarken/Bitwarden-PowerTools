@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -51,12 +52,36 @@ public class BitwardenService : WPFBackgroundService
         _state = state;
         _state.StateChanged += OnConfigurationStateChanged;
 
-        if (bitwardenClientConfiguration.old_allow_invalid_certificates == false)
+        TakeOverOldSettings();
+    }
+
+    /// <summary>
+    /// Runs once with the settings of a version up to 1.4.1. They are saved at once, because that version must not accept
+    /// any certificate when it is installed again.
+    /// </summary>
+    private void TakeOverOldSettings()
+    {
+        var configuration = _bitwardenClientConfiguration;
+        if (configuration.settings_version is not null)
         {
-            bitwardenClientConfiguration.windows_trusted_server ??= GetServerConnection().Server;
+            return;
         }
 
-        bitwardenClientConfiguration.old_allow_invalid_certificates = null;
+        if (configuration.old_allow_invalid_certificates == false)
+        {
+            configuration.windows_trusted_server ??= GetServerConnection().Server;
+        }
+
+        (configuration.old_allow_invalid_certificates, configuration.settings_version) = (false, 2);
+        try
+        {
+            _save(configuration);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The next change is saved with it.
+            _logger.LogWarning("The settings could not be saved: {Reason}", e.GetType().Name);
+        }
     }
 
     private static readonly TimeSpan LongestTimer = TimeSpan.FromSeconds(30);
