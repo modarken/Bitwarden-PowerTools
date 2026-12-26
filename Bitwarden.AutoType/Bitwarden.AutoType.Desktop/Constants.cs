@@ -1,4 +1,4 @@
-﻿namespace Bitwarden.AutoType.Desktop;
+namespace Bitwarden.AutoType.Desktop;
 
 internal static class Constants
 {
@@ -82,9 +82,10 @@ internal static class Constants
         {SPACE:Up} - Space key with up action.
         {SPACE:Down} - Space key with down action.
         {SPACE:Press} - Space key with down, then up action.
+        {CONTROL:Down}a{CONTROL:Up} - Control and A together.
 
         Delay:
-        {4000} - 4000ms delay
+        {4000} or {DELAY=4000} - 4000ms delay
 
         Virtual Key Codes:
         {VK54} - Virtual key code 54, which is the number 6 key
