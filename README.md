@@ -294,7 +294,7 @@ This is useful when a title match alone is too broad.
 
 The app checks the certificate of your server with Windows. If Windows trusts it, you are not asked anything.
 
-If Windows does not trust it, for example because it is self-signed, the app sends nothing and asks in **Settings**. It shows who the certificate was issued to and by, its dates and its fingerprint. After a **Yes** it accepts exactly this certificate for exactly this server. Another certificate later brings the question back.
+If Windows does not trust it, for example because it is self-signed, the app sends nothing and asks in **Settings**. It shows who the certificate was issued to and by, its dates and its fingerprint. After a **Yes** it accepts exactly this certificate for exactly this server. Another certificate later brings the question back. If Windows trusted your server before, the app does not ask: it refuses another certificate and tries again. If you changed the certificate yourself, use **Clear Stored Authorization** and sign in again.
 
 The app asks as well before it uses a server address with `http` for the first time, and when the server wants a weaker key setting (KDF iterations) than before. It never uses fewer than 5,000 PBKDF2 iterations, the limit of Bitwarden's own clients.
 
