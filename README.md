@@ -27,7 +27,7 @@ VaultHand cannot read accounts with Bitwarden's newer "V2" encryption, accounts 
 1. Download `VaultHand-Setup.exe` from the [releases](https://github.com/modarken/Bitwarden-PowerTools/releases).
 2. Run it. It installs for your Windows user only and needs no administrator rights.
 
-VaultHand starts with Windows and stays at the clock. A click on its icon opens the window.
+VaultHand starts with Windows and stays at the clock. A click on its icon opens the window, and so does a start from the start menu.
 
 ![The page Home](.github/images/main-window.png)
 
@@ -166,7 +166,21 @@ VaultHand looks for a new version once a day and says so. It loads and installs 
 
 Up to version 1.4.1 VaultHand could back up the vault. This has been taken out. Bitwarden can do it itself: open your web vault, **Tools**, **Export vault**, and choose the encrypted format with a password of its own.
 
-Your backup files stay where they are. VaultHand never deletes them. Version [1.4.1](https://github.com/modarken/Bitwarden-PowerTools/releases/tag/v1.4.1) is the last one that can open them.
+VaultHand itself deletes none of your backup files. But version 1.4.1 usually kept them in its own program folder, `%LOCALAPPDATA%\Bitwarden.AutoType\Backups`, and an installer replaces this folder. So VaultHand copies the files to a safe place and tells you where they are. The originals stay.
+
+- **Encrypted files** (`.bwbackup`) go to the folder `VaultHand old backups` in your documents.
+- **Files without encryption** go to `%LOCALAPPDATA%\VaultHand old backups`, because your documents may be in a cloud. Anybody who gets at your Windows account can read them. Move them to a safe place, or delete them.
+
+If a copy does not work, VaultHand says so at each start until it does.
+
+**Before you remove the program or run an installer again, look whether your old backups are in a folder outside the program folder.**
+
+Version [1.4.1](https://github.com/modarken/Bitwarden-PowerTools/releases/tag/v1.4.1) is the last one that can open the files. Do not install it beside or over VaultHand, and do not start its portable version there either: both use the same settings and the same hotkey. Use another PC or another Windows account:
+
+1. Copy the backup file there.
+2. Install version 1.4.1 there.
+3. Right-click its icon at the clock, choose **Backup**, then **Decrypt Backup to JSON**, and type the password of the backup.
+4. The new file holds all your logins in plain text. Delete it as soon as you have what you need.
 
 ## What is saved, and how
 

@@ -173,7 +173,7 @@ public sealed class ShellTests
             if (name == "backups")
             {
                 var nothing = new RelayCommand(() => { });
-                home.Backups = new BackupNews(@"E:\Backups\Vault", nothing, nothing, nothing);
+                home.Backups = new BackupNews(OldBackups.Describe(new BackupCopyResult(["backup-1.bwbackup"], HasFailed: false, HasCopies: true), BackupCopies.UsualFolder, @"C:\Users\k.lindqvist\Documents\VaultHand old backups"), nothing, nothing, nothing);
             }
 
             Assert.Equal(name is "first" or "signed-in", home.IsFirstTime);

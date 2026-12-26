@@ -57,7 +57,7 @@ public sealed class TestCopyTests : IDisposable
     public async Task SecondStartOpensTheWindowOfTheFirst()
     {
         File.WriteAllText(Path.Combine(_folder, "autotype.settings.json"), """{"WasStartedOnce":true}""");
-        using var program = Start(_folder);
+        using var program = StartAsAfterAnUpdate(_folder);
         try
         {
             await WaitFor(() => File.Exists(Path.Combine(_folder, "client.settings.json")), program);
@@ -90,6 +90,21 @@ public sealed class TestCopyTests : IDisposable
         finally
         {
             await End(program);
+        }
+    }
+
+    /// <summary>The updater tells the new program this way that nobody asked for its window.</summary>
+    private static Process StartAsAfterAnUpdate(string folder)
+    {
+        const string Sign = "VELOPACK_RESTART";
+        Environment.SetEnvironmentVariable(Sign, "true");
+        try
+        {
+            return Start(folder);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(Sign, null);
         }
     }
 

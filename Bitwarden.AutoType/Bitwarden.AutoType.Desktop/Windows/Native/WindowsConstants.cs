@@ -34,6 +34,7 @@ public static class WindowsConstants
     public const int WTS_CURRENT_SESSION = -1;
     public const int WTSUserName = 5;
     public const int WTSDomainName = 7;
+    public const int WTSSessionInfo = 24;
 
     public const int ERROR_ACCESS_DENIED = 5;
 

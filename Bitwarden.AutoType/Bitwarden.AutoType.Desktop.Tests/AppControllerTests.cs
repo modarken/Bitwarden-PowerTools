@@ -68,7 +68,7 @@ public sealed class AppControllerTests : IDisposable
             new AutoTyper(new OneWindow { Allows = true }), new OneProgram(), new OneAnswer(), clock: _clock, proof: new OneProof()));
         var updates = Keep(new UpdateService(_settings, Save, NullLogger<UpdateService>.Instance, _releases, _clock));
         var account = new SettingsControlViewModel(NullLogger<SettingsControlViewModel>.Instance, configuration, _ => { }, service, _state);
-        var controller = Keep(new AppController(new AppParts(autoType, _hotkeys, service, account, updates, _settings, Save) { BackupFolder = @"D:\Backups", SettingsProblem = _settingsProblem }, _view, _notes,
+        var controller = Keep(new AppController(new AppParts(autoType, _hotkeys, service, account, updates, _settings, Save) { BackupFolder = @"D:\Backups", BackupCopiesFolder = @"D:\Copies", SettingsProblem = _settingsProblem }, _view, _notes,
             new AdminRestart(_ => throw new NotSupportedException(), () => _exits++), _later.Enqueue, () => _exits++, _clock));
         return controller;
     }
@@ -79,6 +79,13 @@ public sealed class AppControllerTests : IDisposable
         {
             action();
         }
+    }
+
+    /// <summary>As Windows does it after the sign-in.</summary>
+    private static void Start(AppController controller, BackupCopyResult? copies = null)
+    {
+        controller.Start(isRestart: false, TimeSpan.FromSeconds(20));
+        controller.TellAboutBackups(copies ?? BackupCopyResult.Nothing);
     }
 
     private async Task WaitUntil(Func<bool> isSo)
@@ -93,23 +100,58 @@ public sealed class AppControllerTests : IDisposable
     }
 
     [Fact]
-    public void OnlyTheVeryFirstStartOpensTheWindow()
+    public void AStartWithWindowsOpensTheWindowOnlyTheFirstTime()
     {
         var controller = Create(token: null, out _);
-        controller.Start();
+        Start(controller);
         Assert.Equal([PageKind.Home], _view.Opened);
         Assert.Equal((TrayMark.Attention, AppCondition.NotSignedIn), (_view.Mark, controller.State.Status.Condition));
         Assert.Empty(_view.Messages);
 
-        controller.Start();
+        Start(controller);
         Assert.Single(_view.Opened);
+
+        controller.Start(isRestart: true, TimeSpan.FromHours(1));
+        Assert.Single(_view.Opened);
+        controller.Start(isRestart: false, TimeSpan.FromHours(1)); // from the start menu
+        Assert.Equal([PageKind.Home, PageKind.Home], _view.Opened);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, 20, true)] // the very first start
+    [InlineData(true, false, true, 20, true)]
+    [InlineData(true, true, false, 20, false)] // the first one after an update from an older version, with Windows
+    [InlineData(true, true, false, 600, true)]
+    [InlineData(true, true, true, 600, false)]
+    [InlineData(false, true, false, 0, false)] // with Windows
+    [InlineData(false, true, false, 179, false)]
+    [InlineData(false, true, false, 180, true)] // from the start menu
+    [InlineData(false, false, false, 20, false)]
+    [InlineData(false, false, false, 600, true)]
+    [InlineData(false, true, true, 600, false)] // by an update or as administrator
+    [InlineData(false, true, true, null, false)]
+    [InlineData(false, true, false, null, true)] // Windows does not say
+    [InlineData(false, true, false, -60, true)] // the clock was set back
+    public void AStartByAPersonOpensTheWindow(bool isFirstStart, bool isSignedIn, bool isRestart, int? secondsSinceSignIn, bool opens)
+    {
+        Assert.Equal(opens, StartWindow.Opens(isFirstStart, isSignedIn, isRestart, secondsSinceSignIn is { } seconds ? TimeSpan.FromSeconds(seconds) : null));
+    }
+
+    [Fact]
+    public void WindowsSaysWhenTheUserSignedIn()
+    {
+        // A service has no sign-in, and tests can run as one.
+        if (StartWindow.GetTimeSinceSignIn() is { } time)
+        {
+            Assert.InRange(time, TimeSpan.Zero, TimeSpan.FromDays(3650));
+        }
     }
 
     [Fact]
     public async Task WithASignInItStaysAtTheClock()
     {
         var controller = Create(new Reply(200, ""), out _);
-        controller.Start();
+        Start(controller);
         await WaitUntil(() => controller.State.Status.Condition == AppCondition.Ready);
 
         Assert.Empty(_view.Opened);
@@ -208,6 +250,8 @@ public sealed class AppControllerTests : IDisposable
         _view.CloseByUser();
         Assert.Equal(($"{AppName.Visible} keeps running", true), (_notes.Open!.Title, _notes.Place.IsAtClock));
         Assert.True(_settings.WasClosedOnce);
+        var note = _notes.Open;
+        Ui.Draw("note-closed", () => new Views.NoteView(note));
 
         _notes.Answer(_notes.Open.Buttons[1]);
         Assert.Equal(1, _exits);
@@ -219,7 +263,7 @@ public sealed class AppControllerTests : IDisposable
     public void AProblemWithTheSettingsIsSaidAtTheStart()
     {
         _settingsProblem = "The file with your hotkey was missing.";
-        Create(token: null, out _).Start();
+        Start(Create(token: null, out _));
         Assert.Equal(_settingsProblem, Assert.Single(_view.Messages).Text);
     }
 
@@ -228,7 +272,7 @@ public sealed class AppControllerTests : IDisposable
     {
         _settings.HadBackups = _settings.WasStartedOnce = true;
         var controller = Create(token: null, out _);
-        controller.Start();
+        Start(controller);
         var message = Assert.Single(_view.Messages);
         Assert.Equal($"{AppName.Visible} makes no backups any more", message.Title);
         Assert.Empty(_view.Opened);
@@ -238,21 +282,79 @@ public sealed class AppControllerTests : IDisposable
         // The next start: the card is still there, the message is not repeated.
         controller.Dispose();
         controller = Create(token: null, out _);
-        controller.Start();
+        Start(controller);
         Assert.Single(_view.Messages);
         controller.Home.Backups!.OpenFolder.Execute(null);
-        controller.Home.Backups.GetOldVersion.Execute(null);
-        Assert.Equal([@"D:\Backups", "https://github.com/modarken/Bitwarden-PowerTools/releases/tag/v1.4.1"], _view.Addresses);
+        controller.Home.Backups.ReadMore.Execute(null);
+        Assert.Equal([@"D:\Backups", "https://github.com/modarken/Bitwarden-PowerTools#backups"], _view.Addresses);
         controller.Home.Backups.Done.Execute(null);
         Assert.Null(controller.Home.Backups);
 
         controller.Dispose();
         controller = Create(token: null, out _);
-        controller.Start();
+        Start(controller);
         Assert.Null(controller.Home.Backups);
         Assert.Single(_view.Messages);
     }
 
+    [Fact]
+    public void CopiesOfOldBackupsAreSaidWithTheirPlace()
+    {
+        _settings.WasStartedOnce = true;
+        var controller = Create(token: null, out _);
+        Start(controller);
+        Assert.Null(controller.Home.Backups); // nobody made backups here
+
+        // A copy that did not work is said at each start, until it works.
+        var failed = new BackupCopyResult(["backup-1.bwbackup"], HasFailed: true, HasCopies: true);
+        controller.TellAboutBackups(failed);
+        controller.TellAboutBackups(failed with { Copied = [] });
+        Assert.Equal(2, _view.Messages.Count(message => message.Text.Contains("could be copied to a safe place")));
+        Assert.StartsWith("Not every backup file could be copied to a safe place.", controller.Home.Backups!.Text);
+        controller.Home.Backups.Done.Execute(null);
+        controller.TellAboutBackups(failed with { Copied = [] });
+        Assert.NotNull(controller.Home.Backups);
+
+        controller.TellAboutBackups(new BackupCopyResult(["BACKUP-1.bwbackup", "backup-2.bwbackup"], HasFailed: false, HasCopies: true));
+        Assert.Equal(["backup-1.bwbackup", "backup-2.bwbackup"], _settings.CopiedBackups);
+        Assert.Contains(@"are in D:\Copies.", _view.Messages[^1].Text);
+        controller.Home.Backups.OpenFolder.Execute(null);
+        Assert.Equal([@"D:\Copies"], _view.Addresses);
+
+        // Read once, it does not come back.
+        controller.Home.Backups.Done.Execute(null);
+        var told = _view.Messages.Count;
+        controller.TellAboutBackups(new BackupCopyResult([], HasFailed: false, HasCopies: true));
+        Assert.Null(controller.Home.Backups);
+        Assert.Equal(told, _view.Messages.Count);
+    }
+
+    [Fact]
+    public void FilesWithoutEncryptionAreSaidWithTheirNumberAndPlace()
+    {
+        _settings.WasStartedOnce = true;
+        var controller = Create(token: null, out _);
+        var copies = BackupCopyResult.Nothing with { Readable = 3, ReadableFolder = @"D:\Here" }; // from the installer
+        const string Text = @"Copies of 3 files without encryption are in D:\Here. Anybody who gets at this Windows account can read them. Move or delete them.";
+        controller.TellAboutBackups(copies);
+        Assert.Equal(Text, Assert.Single(_view.Messages).Text);
+        Assert.Contains(Text, controller.Home.Backups!.Text);
+        controller.Home.Backups.OpenFolder.Execute(null);
+        Assert.Equal([@"D:\Here"], _view.Addresses);
+
+        controller.Home.Backups.Done.Execute(null);
+        controller.TellAboutBackups(copies);
+        Assert.Null(controller.Home.Backups);
+        Assert.Single(_view.Messages);
+
+        // Windows cuts a longer message. The name of the user can have 20 characters.
+        var usual = copies with { Copied = ["backup-1.bwbackup"], HasCopies = true, Readable = 12, ReadableFolder = $@"C:\Users\{new string('x', 20)}\AppData\Local\VaultHand old backups" };
+        controller.TellAboutBackups(usual);
+        controller.TellAboutBackups(usual with { HasFailed = true });
+        Assert.All(_view.Messages, message => Assert.InRange(message.Text.Length, 1, 255));
+        Assert.EndsWith("The encrypted ones are in your documents.", _view.Messages[1].Text);
+        Assert.EndsWith("Not every old file could be copied to a safe place.", _view.Messages[2].Text);
+    }
     [Fact]
     public void ANewVersionIsSaidOnce()
     {

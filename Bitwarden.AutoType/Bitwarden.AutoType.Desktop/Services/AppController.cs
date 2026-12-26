@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Views;
@@ -61,6 +62,9 @@ public sealed record AppParts(
 
     /// <summary>Where the backup files of older versions are.</summary>
     public string BackupFolder { get; init; } = "";
+
+    /// <summary>Where their copies are.</summary>
+    public string BackupCopiesFolder { get; init; } = "";
 }
 
 /// <summary>
@@ -139,23 +143,23 @@ public sealed class AppController : IDisposable
 
     public ShellViewModel Shell { get; }
 
-    /// <summary>Opens the window at the very first start. Later the program starts with Windows and stays at the clock.</summary>
-    public void Start()
+    /// <param name="isRestart">By an update or as administrator.</param>
+    /// <param name="sinceSignIn">Since the sign-in to Windows. Null when Windows does not say.</param>
+    public void Start(bool isRestart, TimeSpan? sinceSignIn)
     {
-        TellAboutBackups();
         if (_parts.SettingsProblem is { } problem)
         {
             _view.Notify("Something is wrong with your settings", problem, OpenWindow);
         }
 
-        if (_parts.Settings.WasStartedOnce)
+        var isFirstStart = !_parts.Settings.WasStartedOnce;
+        if (isFirstStart)
         {
-            return;
+            _parts.Settings.WasStartedOnce = true;
+            _parts.Save(_parts.Settings);
         }
 
-        _parts.Settings.WasStartedOnce = true;
-        _parts.Save(_parts.Settings);
-        if (State.Status.Condition == AppCondition.NotSignedIn)
+        if (StartWindow.Opens(isFirstStart, State.Status.Condition != AppCondition.NotSignedIn, isRestart, sinceSignIn))
         {
             _view.OpenWindow(PageKind.Home);
         }
@@ -236,28 +240,52 @@ public sealed class AppController : IDisposable
     }
 
     /// <summary>The card stays on Home until the user has read it. The message of Windows comes once.</summary>
-    private void TellAboutBackups()
+    /// <param name="copies">What became of the files in the folder of the program.</param>
+    public void TellAboutBackups(BackupCopyResult copies)
     {
         var settings = _parts.Settings;
-        if (settings is not { HadBackups: true, WereBackupNewsRead: false })
+        var isNew = copies.Copied.Count > 0;
+        if (isNew)
+        {
+            settings.CopiedBackups = [.. settings.CopiedBackups.Union(copies.Copied, StringComparer.OrdinalIgnoreCase)];
+            settings.WereBackupNewsRead = false;
+            _parts.Save(settings);
+        }
+
+        settings.HadBackups |= copies.HasCopies || copies.HasFailed || copies.Readable > 0;
+        if (!settings.HadBackups || (settings.WereBackupNewsRead && !copies.HasFailed))
         {
             return;
         }
 
-        Home.Backups = new BackupNews(_parts.BackupFolder,
-            new RelayCommand(() => _view.OpenAddress(_parts.BackupFolder)),
-            new RelayCommand(() => _view.OpenAddress($"{UpdateService.GitHubRepoUrl}/releases/tag/v{Constants.LastVersionWithBackups}")),
+        var folder = copies.HasFailed ? _parts.BackupFolder
+            : copies.HasCopies ? _parts.BackupCopiesFolder
+            : copies.Readable > 0 ? copies.ReadableFolder
+            : _parts.BackupFolder;
+        Home.Backups = new BackupNews(OldBackups.Describe(copies, _parts.BackupFolder, _parts.BackupCopiesFolder),
+            new RelayCommand(() => _view.OpenAddress(folder)),
+            new RelayCommand(() => _view.OpenAddress($"{UpdateService.GitHubRepoUrl}#backups")),
             new RelayCommand(() =>
             {
                 Home.Backups = null;
                 settings.WereBackupNewsRead = true;
                 _parts.Save(settings);
             }));
-        if (!settings.WereBackupNewsTold)
+        if (isNew || copies.HasFailed || !settings.WereBackupNewsTold)
         {
             settings.WereBackupNewsTold = true;
             _parts.Save(settings);
-            _view.Notify($"{AppName.Visible} makes no backups any more", "Your files stay where they are. Click here to read what to do now.", () => _view.OpenWindow(PageKind.Home));
+            const string ReadMore = " Click here to read what to do now.";
+            var readable = OldBackups.DescribeReadable(copies);
+            var text = copies.HasFailed ? "Not every old file could be copied to a safe place."
+                : copies.HasCopies && readable is not null ? "The encrypted ones are in your documents."
+                : copies.HasCopies ? $"Copies of your old files are in {_parts.BackupCopiesFolder}."
+                : readable is not null ? ""
+                : "Your files stay where they are.";
+
+            // Windows shows no more than 255 characters, so the files that anybody can read come first.
+            text = readable is null ? text + ReadMore : $"{readable} {text}".TrimEnd();
+            _view.Notify($"{AppName.Visible} makes no backups any more", text, () => _view.OpenWindow(PageKind.Home));
         }
     }
 

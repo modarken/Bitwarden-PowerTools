@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
@@ -19,15 +20,18 @@ namespace Bitwarden.AutoType.Desktop;
 public partial class App : Application
 {
     private readonly SingleCopy _copy;
+    private readonly bool _isRestart;
     private IHost? _host;
     private AppView? _view;
     private AppController? _controller;
     private bool _isEnded;
 
     /// <param name="copy">Tells when somebody starts the program once more.</param>
-    public App(SingleCopy copy)
+    /// <param name="isRestart">By an update or as administrator.</param>
+    public App(SingleCopy copy, bool isRestart)
     {
         _copy = copy;
+        _isRestart = isRestart;
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
     }
 
@@ -99,6 +103,7 @@ public partial class App : Application
                 PlacesNotice = PlaceFile.Describe(places.State),
                 SettingsProblem = string.Join(" ", parts.GetServices<ISettingsFile>().Select(file => file.Problem).Where(text => !string.IsNullOrEmpty(text))) is { Length: > 0 } problems ? problems : null,
                 BackupFolder = OldBackups.GetFolder(parts.GetRequiredService<BackupSettings>()),
+                BackupCopiesFolder = BackupCopies.CopiesFolder,
             },
             _view, new NoteScreen(), new AdminRestart(AdminRestart.StartWithWindows, End), Later, End, TimeProvider.System);
 
@@ -123,7 +128,19 @@ public partial class App : Application
             _controller.SayAfterAdminRestart(ElevationHelper.IsAnotherUser(), () => new ScreenPlace(WindowsDLLs.GetForegroundWindow()));
         }
 
-        _controller.Start();
+        _controller.Start(_isRestart, StartWindow.GetTimeSinceSignIn());
+        await CopyBackupsAsync(_controller, OldBackups.GetFolder(parts.GetRequiredService<BackupSettings>()), settings.CopiedBackups);
+    }
+
+    /// <summary>Not before the start, because the documents can be on a server that takes its time.</summary>
+    private async Task CopyBackupsAsync(AppController controller, string folder, string[] known)
+    {
+        // A copy for tests has nothing to do with the installed program and the documents.
+        var copies = TestCopy.IsActive ? BackupCopyResult.Nothing : await Task.Run(() => BackupCopies.Create(folder, known));
+        if (!_isEnded)
+        {
+            controller.TellAboutBackups(copies);
+        }
     }
 
     /// <summary>Nothing else is there yet, so this note stands alone, and the program ends with it.</summary>
@@ -168,7 +185,7 @@ public partial class App : Application
         _isEnded = true;
         _controller?.Dispose();
         _view?.Dispose();
-        _host?.StopAsync(TimeSpan.FromSeconds(3)).ContinueWith(_ => { }, System.Threading.Tasks.TaskScheduler.Default).Wait(TimeSpan.FromSeconds(4));
+        _host?.StopAsync(TimeSpan.FromSeconds(3)).ContinueWith(_ => { }, TaskScheduler.Default).Wait(TimeSpan.FromSeconds(4));
         _host?.Dispose();
     }
 

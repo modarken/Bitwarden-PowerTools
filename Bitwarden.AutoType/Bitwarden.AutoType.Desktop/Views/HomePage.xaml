@@ -80,6 +80,25 @@
                 </DockPanel>
             </Border>
 
+            <!-- Above the rest, because a message of Windows leads here. -->
+            <Border DataContext="{Binding Backups}" Style="{StaticResource Card}" Padding="18,16" Margin="0,16,0,0" Visibility="{Binding Converter={StaticResource ShownWhen}}">
+                <DockPanel>
+                    <Border Style="{StaticResource Tile}" Margin="0,0,14,0">
+                        <views:Icon Kind="Box" Size="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="{x:Static views:HomePage.NoBackups}" Style="{StaticResource Text.Strong}" FontSize="16" LineHeight="22" AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock Text="{Binding Text}" Style="{StaticResource Text}" Margin="0,7,0,0" />
+                        <TextBlock Style="{StaticResource Text}" Margin="0,7,0,12"><Run FontWeight="SemiBold" Text="Please make an export in Bitwarden today:" /><Run Text=" File, Export vault, “.json (Encrypted)”, Password protected." /></TextBlock>
+                        <WrapPanel>
+                            <Button Content="Open the folder" Command="{Binding OpenFolder}" Margin="0,0,8,0" />
+                            <Button Content="How to open them" Command="{Binding ReadMore}" Margin="0,0,8,0" />
+                            <Button Content="I have read this" Command="{Binding Done}" Style="{StaticResource Button.Main}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <!-- After the first start -->
             <StackPanel Visibility="{Binding IsFirstTime, Converter={StaticResource ShownWhen}}">
                 <TextBlock Text="Three steps" Style="{StaticResource Text.Label}" />
@@ -221,24 +240,6 @@
                     <views:Icon Kind="Update" Margin="0,0,10,0" VerticalAlignment="Center" />
                     <Button DockPanel.Dock="Right" Content="See the update" Command="{Binding RunCommand}" CommandParameter="{x:Static services:AppAction.ShowUpdate}" Margin="16,0,0,0" />
                     <TextBlock Text="{Binding NewVersion}" Style="{StaticResource Text}" VerticalAlignment="Center" />
-                </DockPanel>
-            </Border>
-
-            <Border DataContext="{Binding Backups}" Style="{StaticResource Card}" Padding="18,16" Margin="0,16,0,0" Visibility="{Binding Converter={StaticResource ShownWhen}}">
-                <DockPanel>
-                    <Border Style="{StaticResource Tile}" Margin="0,0,14,0">
-                        <views:Icon Kind="Box" Size="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel>
-                        <TextBlock Text="{x:Static views:HomePage.NoBackups}" Style="{StaticResource Text.Strong}" FontSize="16" LineHeight="22" AutomationProperties.HeadingLevel="Level2" />
-                        <TextBlock Text="{Binding Folder, Converter={x:Static views:BackupTextConverter.Instance}}" Style="{StaticResource Text}" Margin="0,7,0,0" />
-                        <TextBlock Style="{StaticResource Text}" Margin="0,7,0,12"><Run FontWeight="SemiBold" Text="Please make an export in Bitwarden today:" /><Run Text=" File, Export vault, “.json (Encrypted)”, Password protected." /></TextBlock>
-                        <WrapPanel>
-                            <Button Content="Open the folder" Command="{Binding OpenFolder}" Margin="0,0,8,0" />
-                            <Button Content="{x:Static views:HomePage.GetOldVersion}" Command="{Binding GetOldVersion}" Margin="0,0,8,0" />
-                            <Button Content="I have read this" Command="{Binding Done}" Style="{StaticResource Button.Main}" />
-                        </WrapPanel>
-                    </StackPanel>
                 </DockPanel>
             </Border>
         </StackPanel>

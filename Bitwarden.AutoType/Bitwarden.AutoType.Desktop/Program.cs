@@ -16,9 +16,16 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // The updater leaves this for the program that it starts, and Velopack takes it away.
+        var wasRestarted = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("VELOPACK_RESTART"));
+
         // Has to come before everything else. During an installation or an update it may end the program here.
         VelopackApp.Build()
-            .OnAfterInstallFastCallback(_ => StartEntry.KeepChoice())
+            .OnAfterInstallFastCallback(_ =>
+            {
+                StartEntry.KeepChoice();
+                BackupCopies.SaveFromOldInstallation();
+            })
             .OnAfterUpdateFastCallback(_ => StartEntry.KeepChoice())
             .Run();
 
@@ -40,7 +47,7 @@ public static class Program
             return 0;
         }
 
-        var app = new App(copy);
+        var app = new App(copy, wasRestarted || args.Contains(AdminRestart.Switch));
         app.InitializeComponent();
         ThemeService.Follow(app);
         return app.Run();

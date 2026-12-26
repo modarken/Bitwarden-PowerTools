@@ -16,7 +16,7 @@ public class AutoTypeSettings
 
     public Views.WindowPlace? WindowPlace { get; set; }
 
-    /// <summary>The window opens by itself only at the very first start.</summary>
+    /// <summary>At the very first start the window opens when nobody is signed in.</summary>
     public bool WasStartedOnce { get; set; }
 
     /// <summary>The user was told that AutoType keeps running without its window.</summary>
@@ -26,6 +26,9 @@ public class AutoTypeSettings
     /// There were backups before they left. Written down, because the planned ones are turned off at the first start.
     /// </summary>
     public bool HadBackups { get; set; }
+
+    /// <summary>The names of the backup files that have a copy among the documents. It is not made again when the user deletes it.</summary>
+    public string[] CopiedBackups { get; set; } = [];
 
     /// <summary>A message of Windows has said that there are no backups any more.</summary>
     public bool WereBackupNewsTold { get; set; }

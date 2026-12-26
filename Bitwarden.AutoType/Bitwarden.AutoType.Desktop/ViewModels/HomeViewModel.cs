@@ -11,8 +11,8 @@ namespace Bitwarden.AutoType.Desktop;
 public sealed record FirstStep(int Number, string Title, string Text, IReadOnlyList<string> Keys, string TextAfterKeys, bool IsDone);
 
 /// <summary>What people who had backups have to know, once.</summary>
-/// <param name="Folder">Where their files are.</param>
-public sealed record BackupNews(string Folder, IRelayCommand OpenFolder, IRelayCommand GetOldVersion, IRelayCommand Done);
+/// <param name="Text">Where their files are, and how to open them.</param>
+public sealed record BackupNews(string Text, IRelayCommand OpenFolder, IRelayCommand ReadMore, IRelayCommand Done);
 
 /// <summary>The state with its reason, what auto-type needs, and what the last press of the hotkey did.</summary>
 public sealed class HomeViewModel(AppState state, Action<AppAction> run, Func<UpdateStatus> getUpdate, Func<bool> isAnythingKnown, Action<bool> turn) : PageViewModel(state, run)
