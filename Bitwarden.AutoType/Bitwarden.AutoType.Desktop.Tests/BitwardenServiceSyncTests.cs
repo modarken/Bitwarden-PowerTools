@@ -7,7 +7,6 @@ using Bitwarden.AutoType.Desktop.Services;
 using Bitwarden.Core.API;
 using Bitwarden.Utilities;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Bitwarden.AutoType.Desktop.Tests;
@@ -19,7 +18,7 @@ public sealed class BitwardenServiceSyncTests : IDisposable
     private const string RevisionDate = "/api/accounts/revision-date";
     private const string Sync = "/api/sync";
 
-    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
+    private readonly TestClock _clock = new(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
     private readonly LoopbackServer _server;
     private readonly Dictionary<string, Reply> _replies;
     private readonly BitwardenClientConfiguration _configuration;
@@ -226,6 +225,45 @@ public sealed class BitwardenServiceSyncTests : IDisposable
         Assert.DoesNotContain("127.0.0.1", log);
         Assert.DoesNotContain("example.com", log);
         Assert.DoesNotContain("the-client-secret", log);
+    }
+
+    [Theory]
+    [InlineData(-60)]
+    [InlineData(60)]
+    public async Task ChangingTheClockOnTheWallDoesNotMoveTheNextSync(int days)
+    {
+        await _service.StartAsync(default);
+        await WaitUntil(() => _service.Status.State == SyncState.Connected);
+
+        _clock.SetWallClock(TimeSpan.FromDays(days));
+        await AdvanceInSteps(TimeSpan.FromMinutes(14));
+        Assert.Equal(1, _server.CountOf(RevisionDate));
+
+        await AdvanceInSteps(TimeSpan.FromMinutes(1));
+        await WaitUntil(() => _server.CountOf(RevisionDate) == 2);
+    }
+
+    [Fact]
+    public async Task TimeInWhichThePcSleptCounts()
+    {
+        await _service.StartAsync(default);
+        await WaitUntil(() => _service.Status.State == SyncState.Connected);
+
+        _clock.Sleep(TimeSpan.FromHours(8));
+        await AdvanceInSteps(TimeSpan.FromSeconds(30));
+
+        await WaitUntil(() => _server.CountOf(RevisionDate) == 2);
+    }
+
+    private async Task AdvanceInSteps(TimeSpan time)
+    {
+        for (var passed = TimeSpan.Zero; passed < time; passed += TimeSpan.FromSeconds(30))
+        {
+            _clock.Advance(TimeSpan.FromSeconds(30));
+            await Task.Delay(10);
+        }
+
+        await Task.Delay(50);
     }
 
     private static string CreateToken()

@@ -30,7 +30,7 @@ public class BitwardenService : WPFBackgroundService
     private readonly object _scheduleLock = new();
     private readonly object _accountLock = new();
     private TaskCompletionSource _scheduleChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private DateTimeOffset? _nextAttempt;
+    private Attempt? _nextAttempt;
     private int _settingsVersion;
     private volatile SyncStatus _status;
 
@@ -41,7 +41,7 @@ public class BitwardenService : WPFBackgroundService
         TimeProvider? timeProvider = null)
     {
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _nextAttempt = _timeProvider.GetUtcNow();
+        _nextAttempt = new Attempt(_timeProvider.GetTimestamp(), TimeSpan.Zero);
         _status = CreateInitialStatus(state);
         _logger = logger;
         _bitwardenClientConfiguration = bitwardenClientConfiguration;
@@ -50,6 +50,13 @@ public class BitwardenService : WPFBackgroundService
         _syncResponseActions = new List<Action<SyncResponse>>();
         _state.StateChanged += OnConfigurationStateChanged;
     }
+
+    private static readonly TimeSpan LongestTimer = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// When to sync next, on the clock that only runs forward. The one on the wall can be set back or ahead.
+    /// </summary>
+    private sealed record Attempt(long PlannedAt, TimeSpan Wait);
 
     /// <summary>
     /// What was fetched with one stored sign-in. A change of the account starts a new one, and a sync that is still
@@ -75,7 +82,7 @@ public class BitwardenService : WPFBackgroundService
             while (true)
             {
                 Task scheduleChanged;
-                DateTimeOffset? nextAttempt;
+                Attempt? nextAttempt;
                 lock (_scheduleLock)
                 {
                     scheduleChanged = _scheduleChanged.Task;
@@ -89,9 +96,11 @@ public class BitwardenService : WPFBackgroundService
                     continue;
                 }
 
-                var wait = nextAttempt.Value - _timeProvider.GetUtcNow();
+                var wait = nextAttempt.Wait - _timeProvider.GetElapsedTime(nextAttempt.PlannedAt);
                 if (wait > TimeSpan.Zero)
                 {
+                    // Timers stand still while the PC sleeps, the timestamp does not. So look at it again now and then.
+                    wait = wait < LongestTimer ? wait : LongestTimer;
                     using var delayCancellation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                     var delay = Task.Delay(wait, _timeProvider, delayCancellation.Token);
                     await Task.WhenAny(delay, scheduleChanged).ConfigureAwait(false);
@@ -213,7 +222,7 @@ public class BitwardenService : WPFBackgroundService
         TaskCompletionSource changed;
         lock (_scheduleLock)
         {
-            _nextAttempt = _timeProvider.GetUtcNow() + wait;
+            _nextAttempt = wait is { } value ? new Attempt(_timeProvider.GetTimestamp(), value) : null;
             changed = _scheduleChanged;
             _scheduleChanged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         }
