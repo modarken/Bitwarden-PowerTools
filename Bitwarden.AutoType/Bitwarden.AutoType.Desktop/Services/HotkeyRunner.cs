@@ -15,6 +15,8 @@ namespace Bitwarden.AutoType.Desktop.Services;
 /// <param name="AccountKey">Opens the values of the entries. Only in memory.</param>
 public sealed record HotkeyVault(IReadOnlyList<CachedAutoTypeEntry> Rules, LoginIndex Index, byte[] AccountKey)
 {
+    public IReadOnlyList<BrokenRule> BrokenRules { get; init; } = [];
+
     /// <summary>A rule can stand in an entry that is no login, and the index does not have those.</summary>
     public Cipher? FindCipher(string id) => Index.FindCipher(id) ?? Rules.FirstOrDefault(rule => rule.Cipher.Id == id)?.Cipher;
 

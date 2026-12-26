@@ -22,9 +22,27 @@ public static class Ui
     private static readonly ThreadBody Body = Work;
     private static ThemeService? _themes;
 
-    public static void Run(Action action) => Thread.Value.Invoke(action);
+    /// <summary>One test at a time: a window of another one would take the keyboard while this one lets its windows settle.</summary>
+    private static readonly Lock Turn = new();
 
-    public static T Run<T>(Func<T> action) => Thread.Value.Invoke(action);
+    public static void Run(Action action) => Run(() =>
+    {
+        action();
+        return true;
+    });
+
+    public static T Run<T>(Func<T> action)
+    {
+        if (Thread.Value.CheckAccess())
+        {
+            return action();
+        }
+
+        lock (Turn)
+        {
+            return Thread.Value.Invoke(action);
+        }
+    }
 
     /// <summary>Lets the windows do what they have put off.</summary>
     public static void Settle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
@@ -60,6 +78,7 @@ public static class Ui
 
                 CheckText(sheet, sheet, $"{name}, {look}");
                 CheckColors(sheet, look, name);
+                CheckButtons(sheet, name);
                 if (Environment.GetEnvironmentVariable("AUTOTYPE_PICTURES") is { Length: > 0 } folder)
                 {
                     Save(sheet, scale, Path.Combine(folder, $"{name}-{look}.png".ToLowerInvariant()));
@@ -105,13 +124,23 @@ public static class Ui
         }
     }
 
+    /// <summary>A button without words and without a name is one that should not be there.</summary>
+    private static void CheckButtons(DependencyObject root, string name)
+    {
+        foreach (var button in Find<Button>(root).Where(button => button.IsVisible))
+        {
+            var isNamed = Texts(button).Any(text => text.Length > 0) || System.Windows.Automation.AutomationProperties.GetName(button).Length > 0;
+            Xunit.Assert.True(isNamed, $"There is an empty button in {name}.");
+        }
+    }
+
     /// <summary>A control of WPF that brings its own black text is easy to miss in the light look.</summary>
     private static void CheckColors(DependencyObject root, Look look, string name)
     {
         var colors = ThemeService.Load(look).Values.OfType<SolidColorBrush>().Select(brush => brush.Color).ToHashSet();
         foreach (var text in Find<TextBlock>(root).Where(text => text.IsVisible && text.ActualWidth > 0))
         {
-            Xunit.Assert.True(text.Foreground is SolidColorBrush brush && colors.Contains(brush.Color), $"“{text.Text}” has a color of its own in {name}, {look}.");
+            Xunit.Assert.True(text.Foreground is SolidColorBrush brush && colors.Contains(brush.Color), $"“{text.Text}” has a color of its own in {name}, {look}: {text.Foreground}.");
         }
     }
 

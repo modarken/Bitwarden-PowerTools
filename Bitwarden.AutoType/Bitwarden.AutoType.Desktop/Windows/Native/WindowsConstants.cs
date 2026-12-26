@@ -12,6 +12,7 @@ public static class WindowsConstants
     public const int KEYEVENTF_KEYUP = 0x0002;
     public const int KEYEVENTF_UNICODE = 0x0004;
     public const uint INPUT_KEYBOARD = 1;
+    public const uint MAPVK_VK_TO_CHAR = 2;
     public const uint MAPVK_VK_TO_VSC_EX = 4;
     public const uint TOUNICODE_KEEP_KEYBOARD_STATE = 4;
 
@@ -20,6 +21,8 @@ public static class WindowsConstants
 
     public static readonly IntPtr HWND_TOPMOST = -1;
     public const uint SWP_NOSIZE = 0x0001;
+    public const int ASFW_ANY = -1;
+    public const uint SWP_NOZORDER = 0x0004;
     public const uint SWP_NOACTIVATE = 0x0010;
     public const int GWL_EXSTYLE = -20;
     public const int WS_EX_TOOLWINDOW = 0x0080;

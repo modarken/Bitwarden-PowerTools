@@ -22,6 +22,9 @@ public sealed record VaultRules(
     int InvalidRules,
     int OrganizationEntries)
 {
+    /// <summary>The rules that are counted in <see cref="InvalidRules"/>.</summary>
+    public IReadOnlyList<BrokenRule> Broken { get; private init; } = [];
+
     /// <summary>What the user has to know about the rest, or null.</summary>
     public string? Notice
     {
@@ -30,7 +33,7 @@ public sealed record VaultRules(
             var lines = new List<string>();
             Add(UnreadableEntries, "1 entry could not be read.", "{0} entries could not be read.");
             Add(InvalidRules, "1 rule is not valid and is not used.", "{0} rules are not valid and are not used.");
-            Add(OrganizationEntries, "1 entry with custom fields belongs to an organization. AutoType cannot read it.", "{0} entries with custom fields belong to an organization. AutoType cannot read them.");
+            Add(OrganizationEntries, $"1 entry with custom fields belongs to an organization. {AppName.Short} cannot read it.", $"{{0}} entries with custom fields belong to an organization. {AppName.Short} cannot read them.");
             return lines.Count == 0 ? null : string.Join('\n', lines);
 
             void Add(int count, string one, string many)
@@ -48,6 +51,7 @@ public sealed record VaultRules(
     {
         var rules = new List<CachedAutoTypeEntry>();
         var logins = new List<CipherDisplay>();
+        var broken = new List<BrokenRule>();
         var (unreadableEntries, invalidRules, organizationEntries) = (0, 0, 0);
         foreach (var cipher in vault.Ciphers ?? [])
         {
@@ -108,6 +112,8 @@ public sealed record VaultRules(
                 catch (Exception e)
                 {
                     invalidRules++;
+                    broken.Add(new BrokenRule(TryDecrypt(cipher.Name, key) ?? "", TryDecrypt(cipher.Login?.Username, key) ?? "",
+                        e is InvalidDataException ? e.Message : "This rule cannot be read. Its text has another form than a rule."));
                     LogSkipped(cipher, e);
                 }
             }
@@ -115,7 +121,7 @@ public sealed record VaultRules(
             unreadableEntries += isReadable ? 0 : 1;
         }
 
-        return new VaultRules(rules, [.. logins.OrderBy(login => login.Name)], unreadableEntries, invalidRules, organizationEntries);
+        return new VaultRules(rules, [.. logins.OrderBy(login => login.Name)], unreadableEntries, invalidRules, organizationEntries) { Broken = broken };
 
         // The text of the exception can hold a part of the rule.
         void LogSkipped(Cipher cipher, Exception e) =>
@@ -139,12 +145,12 @@ public sealed record VaultRules(
     {
         if (text is null || JsonSerializer.Deserialize<AutoTypeCustomField>(text) is not { } field)
         {
-            throw new InvalidDataException();
+            throw new InvalidDataException("This rule is empty.");
         }
 
-        if (!AutoTypeRuleMatcher.TryCreateMatcher(field, out var matcher, out _))
+        if (!AutoTypeRuleMatcher.TryCreateMatcher(field, out var matcher, out var problem))
         {
-            throw new InvalidDataException();
+            throw new InvalidDataException($"This rule cannot be read. {problem}");
         }
 
         field.Name = TryDecrypt(cipher.Name, key);

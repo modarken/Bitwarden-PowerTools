@@ -76,6 +76,12 @@ public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
     private readonly HotkeyRunner _runner;
     private HotkeyVault? _vault;
 
+    /// <summary>What the last sync brought, or null.</summary>
+    public HotkeyVault? Vault => _vault;
+
+    /// <summary>Comes on any thread.</summary>
+    public event EventHandler? VaultChanged;
+
     /// <summary>What came out of a press of the hotkey. A press that starts nothing on purpose is not told.</summary>
     public event EventHandler<HotkeyResult>? HotkeyHandled
     {
@@ -241,6 +247,7 @@ public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
         VaultNotice = null;
         OnPropertyChanged(nameof(Ciphers));
         OnPropertyChanged(nameof(FilteredCiphers));
+        VaultChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private async Task InitializeRegexListAsync()
@@ -276,9 +283,10 @@ public partial class AutoTypeViewModel : IDisposable, IHotkeyOptions
             var key = VaultRules.GetKey(cipher, accountKey);
             return text => BitwardenCrypto.DecryptEntry(text, key);
         });
-        _vault = new HotkeyVault(vault.Rules, index, accountKey);
+        _vault = new HotkeyVault(vault.Rules, index, accountKey) { BrokenRules = vault.Broken };
         VaultNotice = vault.Notice;
         OnFilterSearchTextChanged(FilterSearchText);
+        VaultChanged?.Invoke(this, EventArgs.Empty);
     }
 
     #endregion Database Management

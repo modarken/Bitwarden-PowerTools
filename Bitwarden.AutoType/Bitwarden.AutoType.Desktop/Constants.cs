@@ -5,6 +5,9 @@ internal static class Constants
     internal const string BitwardenClientConfigurationDeviceName = "autotype";
     internal const string BitwardenDefaultSequence = "{USERNAME}{TAB}{PASSWORD}{ENTER}";
     internal const string BitwardenCustomFieldName = "AutoType:Custom";
+
+    /// <summary>The last one that opens the backup files of older versions.</summary>
+    internal const string LastVersionWithBackups = "1.4.1";
     internal const string DefaultAddFieldToBitwardenHelpText =
         """
         1. Find a target window by dragging the target icon over the window.
@@ -29,6 +32,8 @@ internal static class Constants
         {TOTP} - Time-based one-time password of the login item
         {FIELD:FieldName} - Custom field value of the login item, example {FIELD:pin}
         {CUSTOM:FieldName} - Alias for FIELD, example {CUSTOM:pin}
+        {CLEARFIELD} - Empties the field first, with Ctrl+A and Delete
+        {NEXT} - Stops here. The next press of the hotkey types the rest
 
         {LEFTCURLYBRACE} - Left curly brace key
         {RIGHTCURLYBRACE} - Right curly brace key

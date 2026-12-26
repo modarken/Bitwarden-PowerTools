@@ -14,6 +14,8 @@ public class AutoTypeSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public SearchCover? SearchCover { get; set; }
 
+    public Views.WindowPlace? WindowPlace { get; set; }
+
     /// <summary>The window opens by itself only at the very first start.</summary>
     public bool WasStartedOnce { get; set; }
 
