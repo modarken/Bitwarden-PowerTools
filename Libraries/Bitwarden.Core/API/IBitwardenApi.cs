@@ -19,19 +19,19 @@ public interface IBitwardenApi
     /// Gets an access token using API key credentials (client_id/client_secret).
     /// </summary>
     [Post("/identity/connect/token")]
-    Task<ApiResponse<TokenResponse>> PostAccessTokenFromApiKeyAsync([Body(BodySerializationMethod.UrlEncoded)] Dictionary<string, string> form);
+    Task<TokenResponse?> PostAccessTokenFromApiKeyAsync([Body(BodySerializationMethod.UrlEncoded)] Dictionary<string, string> form);
 
     /// <summary>
     /// Gets an access token using a refresh token.
     /// </summary>
     [Post("/identity/connect/token")]
-    Task<ApiResponse<TokenResponse>> PostAccessTokenFromRefreshTokenAsync([Body(BodySerializationMethod.UrlEncoded)] Dictionary<string, string> form);
+    Task<TokenResponse?> PostAccessTokenFromRefreshTokenAsync([Body(BodySerializationMethod.UrlEncoded)] Dictionary<string, string> form);
 
     /// <summary>
     /// Gets an access token using master password hash.
     /// </summary>
     [Post("/identity/connect/token")]
-    Task<ApiResponse<TokenResponse>> PostAccessTokenFromPasswordAsync([Body(BodySerializationMethod.UrlEncoded)] Dictionary<string, string> form);
+    Task<TokenResponse?> PostAccessTokenFromPasswordAsync([Body(BodySerializationMethod.UrlEncoded)] Dictionary<string, string> form);
 
     /// <summary>
     /// Gets the revision date for the account (used to check if sync is needed).

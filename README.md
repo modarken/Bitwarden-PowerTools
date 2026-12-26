@@ -220,6 +220,7 @@ The tray icon is the app's control surface while it is running in the background
 - Right-click the tray icon to see the current Auto-Type status.
 - Use **Sync Now** to refresh vault data without opening the main window.
 - Use the tray status lines to check the last successful sync, last backup, and the last tray-reported issue.
+- When the app cannot sign in or sync, **Last issue** and the **Authorization State** section in Settings give the reason in one sentence.
 
 #### 1. Title (Recommended)
 
@@ -399,6 +400,18 @@ You can add multiple `AutoType:Custom` fields to a single Bitwarden entry for di
 5. ✅ If the app reports re-authorization is required:
    - This can happen after account security changes such as KDF updates
    - Complete the authorization flow again before syncing
+
+**Problem**: The app says "Sign-in stopped" or "Not connected, trying again"
+
+- **Not connected, trying again**: the fault may pass, for example no network or a busy server. The app tries again by itself, with pauses that grow from 5 seconds to 15 minutes, or as long as the server asks for.
+- **Sign-in stopped**: the server refused the sign-in for a reason that does not go away by itself, such as a changed password or a withdrawn API key. The app stops asking until you choose **Sync Now**, save the settings, authorize the device again, or restart the app.
+
+**Accounts that the app cannot read**
+
+- Accounts with Bitwarden's newer "V2" encryption
+- Accounts that use Argon2id instead of PBKDF2 as the key setting
+
+The app tells the server its own version number, as current servers require (Vaultwarden 1.38.0 and later). The server uses it to refuse an account that the app could not decrypt.
 
 ### Update Errors
 

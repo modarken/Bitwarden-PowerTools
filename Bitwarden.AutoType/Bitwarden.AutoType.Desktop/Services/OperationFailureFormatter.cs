@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Security;
 using System.Threading.Tasks;
+using Bitwarden.Core.API;
 
 namespace Bitwarden.AutoType.Desktop.Services;
 
@@ -17,6 +18,11 @@ public static class OperationFailureFormatter
         ArgumentNullException.ThrowIfNull(exception);
 
         var rootException = GetRootException(exception);
+
+        if (rootException is BitwardenRequestException)
+        {
+            return new OperationFailureInfo(fallbackSummary, SyncFailureText.Describe(rootException));
+        }
 
         if (rootException is InvalidOperationException invalidOperationException
             && invalidOperationException.Message.Contains("invalidated", StringComparison.OrdinalIgnoreCase))
@@ -73,17 +79,6 @@ public static class OperationFailureFormatter
             return new OperationFailureInfo(
                 fallbackSummary,
                 "The file operation could not be completed. Check whether the file or folder is in use, then try again.");
-        }
-
-        if (rootException is ArgumentNullException argumentNullException
-            && (argumentNullException.ParamName == "accessToken"
-                || argumentNullException.ParamName == "revisonDate"
-                || argumentNullException.ParamName == "syncResponse"
-                || argumentNullException.ParamName == "_syncResponse"))
-        {
-            return new OperationFailureInfo(
-                fallbackSummary,
-                "The Bitwarden server returned an unexpected or incomplete response. Try again in a moment.");
         }
 
         return new OperationFailureInfo(fallbackSummary, rootException.Message);

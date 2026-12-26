@@ -27,183 +27,111 @@ public static class BitwardenProtocol
 {
     #region Refit-based Implementation
 
-    public static async Task<PreLoginResponse?> PostPreLogin(string baseAddress, string email, bool allowInvalidCertificates = true)
+    // Every method throws BitwardenRequestException when the server cannot be reached or refuses the request.
+
+    public static Task<PreLoginResponse?> PostPreLogin(string baseAddress, string email, bool allowInvalidCertificates = true)
     {
-        try
-        {
-            var api = BitwardenApiFactory.GetApi(baseAddress, allowInvalidCertificates);
-            return await api.PostPreLoginAsync(new PreLoginRequest { Email = email }).ConfigureAwait(false);
-        }
-        catch (ApiException)
-        {
-            return null;
-        }
+        return SendAsync(baseAddress, allowInvalidCertificates, BitwardenRequestType.Api,
+            api => api.PostPreLoginAsync(new PreLoginRequest { Email = email }));
     }
 
-    public static async Task<TokenResponse?> PostAccessTokenFromAPIKey(string baseAddress, string clientID, string clientSecret, string deviceName = "", string deviceIdentifier = "", bool allowInvalidCertificates = true)
+    public static Task<TokenResponse?> PostAccessTokenFromAPIKey(string baseAddress, string clientID, string clientSecret, string deviceName = "", string deviceIdentifier = "", bool allowInvalidCertificates = true)
     {
-        try
+        var content = new Dictionary<string, string>()
         {
-            var api = BitwardenApiFactory.GetApi(baseAddress, allowInvalidCertificates);
-            var content = new Dictionary<string, string>()
-            {
-                {"grant_type", "client_credentials"},
-                {"scope", "api"},
-                {"client_id", clientID},
-                {"client_secret", clientSecret},
-                {"device_type", "client"},
-                {"device_name", deviceName},
-                {"device_identifier", deviceIdentifier},
-            };
+            {"grant_type", "client_credentials"},
+            {"scope", "api"},
+            {"client_id", clientID},
+            {"client_secret", clientSecret},
+            {"device_type", BitwardenClientIdentity.DeviceType},
+            {"device_name", deviceName},
+            {"device_identifier", deviceIdentifier},
+        };
 
-            var response = await api.PostAccessTokenFromApiKeyAsync(content).ConfigureAwait(false);
-            
-            // Return content even on BadRequest (for error details like 2FA required)
-            if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-            {
-                return response.Content;
-            }
-            return null;
-        }
-        catch (ApiException)
-        {
-            return null;
-        }
+        return SendAsync(baseAddress, allowInvalidCertificates, BitwardenRequestType.ApiKeySignIn,
+            api => api.PostAccessTokenFromApiKeyAsync(content));
     }
 
-    public static async Task<TokenResponse?> PostAccessTokenFromRefreshToken(string baseAddress, string refreshToken, string deviceName = "", string deviceIdentifier = "", bool allowInvalidCertificates = true)
+    public static Task<TokenResponse?> PostAccessTokenFromRefreshToken(string baseAddress, string refreshToken, string deviceName = "", string deviceIdentifier = "", bool allowInvalidCertificates = true)
     {
-        try
+        var content = new Dictionary<string, string>()
         {
-            var api = BitwardenApiFactory.GetApi(baseAddress, allowInvalidCertificates);
-            var content = new Dictionary<string, string>()
-            {
-                {"grant_type", "refresh_token"},
-                {"client_id", "browser"},
-                {"refresh_token", refreshToken},
-                {"device_name", deviceName},
-                {"device_identifier", deviceIdentifier},
-            };
+            {"grant_type", "refresh_token"},
+            {"client_id", BitwardenClientIdentity.OAuthClientId},
+            {"refresh_token", refreshToken},
+            {"device_name", deviceName},
+            {"device_identifier", deviceIdentifier},
+        };
 
-            var response = await api.PostAccessTokenFromRefreshTokenAsync(content).ConfigureAwait(false);
-            
-            if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-            {
-                return response.Content;
-            }
-            return null;
-        }
-        catch (ApiException)
-        {
-            return null;
-        }
+        return SendAsync(baseAddress, allowInvalidCertificates, BitwardenRequestType.TokenRefresh,
+            api => api.PostAccessTokenFromRefreshTokenAsync(content));
     }
 
-    public static async Task<TokenResponse?> PostAccessTokenFromMasterPasswordHash(string baseAddress, string username, string masterPasswordHash, string deviceIdentifier = "",
+    public static Task<TokenResponse?> PostAccessTokenFromMasterPasswordHash(string baseAddress, string username, string masterPasswordHash, string deviceIdentifier = "",
         string deviceName = "", bool allowInvalidCertificates = true)
     {
-        try
-        {
-            var api = BitwardenApiFactory.GetApi(baseAddress, allowInvalidCertificates);
-            var content = new Dictionary<string, string>()
-            {
-                {"grant_type", "password"},
-                {"scope", "api offline_access"},
-                {"username", username},
-                {"password", masterPasswordHash},
-                {"client_id", "browser"},
-                {"device_type", "6"}, // see https://github.com/bitwarden/server/blob/master/src/Core/Enums/DeviceType.cs
-                {"device_identifier", deviceIdentifier},
-                {"device_name", deviceName},
-                {"devicePushToken", ""}
-            };
-
-            var response = await api.PostAccessTokenFromPasswordAsync(content).ConfigureAwait(false);
-            
-            if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-            {
-                return response.Content;
-            }
-            return null;
-        }
-        catch (ApiException)
-        {
-            return null;
-        }
+        return SendAsync(baseAddress, allowInvalidCertificates, BitwardenRequestType.PasswordSignIn,
+            api => api.PostAccessTokenFromPasswordAsync(CreatePasswordForm(username, masterPasswordHash, deviceIdentifier, deviceName)));
     }
 
-    public static async Task<TokenResponse?> PostAccessTokenFromMasterPasswordHash(string baseAddress, string username, string masterPasswordHash, string twoFactorToken, string deviceIdentifier = "",
+    public static Task<TokenResponse?> PostAccessTokenFromMasterPasswordHash(string baseAddress, string username, string masterPasswordHash, string twoFactorToken, string deviceIdentifier = "",
         string deviceName = "", bool allowInvalidCertificates = true)
     {
-        try
-        {
-            var api = BitwardenApiFactory.GetApi(baseAddress, allowInvalidCertificates);
-            var content = new Dictionary<string, string>()
-            {
-                {"grant_type", "password"},
-                {"scope", "api offline_access"},
-                {"username", username},
-                {"password", masterPasswordHash},
-                {"client_id", "browser"},
-                {"device_type", "6"}, // see https://github.com/bitwarden/server/blob/master/src/Core/Enums/DeviceType.cs
-                {"device_identifier", deviceIdentifier},
-                {"device_name", deviceName},
-                {"devicePushToken", ""},
-                {"twoFactorToken", twoFactorToken},
-                {"twoFactorProvider", "0"},
-                {"twoFactorRemember", "1"}
-            };
+        var content = CreatePasswordForm(username, masterPasswordHash, deviceIdentifier, deviceName);
+        content.Add("twoFactorToken", twoFactorToken);
+        content.Add("twoFactorProvider", "0");
+        content.Add("twoFactorRemember", "1");
 
-            var response = await api.PostAccessTokenFromPasswordAsync(content).ConfigureAwait(false);
-            
-            if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-            {
-                return response.Content;
-            }
-            return null;
-        }
-        catch (ApiException)
-        {
-            return null;
-        }
+        return SendAsync(baseAddress, allowInvalidCertificates, BitwardenRequestType.PasswordSignIn,
+            api => api.PostAccessTokenFromPasswordAsync(content));
     }
 
-    public static async Task<string?> GetRevisionDate(string baseAddress, string? bearerToken, bool allowInvalidCertificates = true)
+    public static Task<string?> GetRevisionDate(string baseAddress, string? bearerToken, bool allowInvalidCertificates = true)
     {
-        try
-        {
-            var api = BitwardenApiFactory.GetApi(baseAddress, allowInvalidCertificates);
-            return await api.GetRevisionDateAsync($"Bearer {bearerToken}").ConfigureAwait(false);
-        }
-        catch (ApiException)
-        {
-            return null;
-        }
+        return SendAsync(baseAddress, allowInvalidCertificates, BitwardenRequestType.Api,
+            api => api.GetRevisionDateAsync($"Bearer {bearerToken}"));
     }
 
-    public static async Task<ProfileResponse?> GetProfile(string baseAddress, string? bearerToken, bool allowInvalidCertificates = true)
+    public static Task<ProfileResponse?> GetProfile(string baseAddress, string? bearerToken, bool allowInvalidCertificates = true)
     {
-        try
-        {
-            var api = BitwardenApiFactory.GetApi(baseAddress, allowInvalidCertificates);
-            return await api.GetProfileAsync($"Bearer {bearerToken}").ConfigureAwait(false);
-        }
-        catch (ApiException)
-        {
-            return null;
-        }
+        return SendAsync(baseAddress, allowInvalidCertificates, BitwardenRequestType.Api,
+            api => api.GetProfileAsync($"Bearer {bearerToken}"));
     }
 
-     public static async Task<SyncResponse?> GetSync(string baseAddress, string? bearerToken, bool allowInvalidCertificates = true)
+    public static Task<SyncResponse?> GetSync(string baseAddress, string? bearerToken, bool allowInvalidCertificates = true)
     {
+        return SendAsync(baseAddress, allowInvalidCertificates, BitwardenRequestType.Api,
+            api => api.GetSyncAsync($"Bearer {bearerToken}"));
+    }
+
+    private static Dictionary<string, string> CreatePasswordForm(string username, string masterPasswordHash, string deviceIdentifier, string deviceName)
+    {
+        return new Dictionary<string, string>()
+        {
+            {"grant_type", "password"},
+            {"scope", "api offline_access"},
+            {"username", username},
+            {"password", masterPasswordHash},
+            {"client_id", BitwardenClientIdentity.OAuthClientId},
+            {"device_type", BitwardenClientIdentity.DeviceType},
+            {"device_identifier", deviceIdentifier},
+            {"device_name", deviceName},
+            {"devicePushToken", ""},
+        };
+    }
+
+    private static async Task<T?> SendAsync<T>(string baseAddress, bool allowInvalidCertificates, BitwardenRequestType requestType,
+        Func<IBitwardenApi, Task<T?>> send) where T : class
+    {
+        var api = BitwardenApiFactory.GetApi(baseAddress, allowInvalidCertificates);
         try
         {
-            var api = BitwardenApiFactory.GetApi(baseAddress, allowInvalidCertificates);
-            return await api.GetSyncAsync($"Bearer {bearerToken}").ConfigureAwait(false);
+            return await send(api).ConfigureAwait(false);
         }
-        catch (ApiException)
+        catch (Exception e) when (BitwardenRequestException.From(e, requestType, DateTimeOffset.UtcNow) is { } failure)
         {
-            return null;
+            // Not kept as an inner exception, see BitwardenRequestException.
+            throw failure;
         }
     }
 

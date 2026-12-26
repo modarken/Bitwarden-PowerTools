@@ -35,6 +35,7 @@ public class NotifyIconService : IDisposable
     private Icon? _errorIcon;
     private DateTimeOffset? _lastSyncTime;
     private string? _lastIssueSummary;
+    private bool _lastIssueIsSyncFailure;
     private Forms.ToolStripMenuItem? _statusMenuItem;
     private Forms.ToolStripMenuItem? _lastSyncMenuItem;
     private Forms.ToolStripMenuItem? _lastBackupMenuItem;
@@ -158,6 +159,7 @@ public class NotifyIconService : IDisposable
         _autoTypeViewModel.PropertyChanged += AutoTypeViewModel_PropertyChanged;
         _autoTypeViewModel.NoMatchDetected += AutoTypeViewModel_NoMatchDetected;
         _state.StateChanged += OnConfigurationStateChanged;
+        _bitwardenService.StatusChanged += OnSyncStatusChanged;
 
         _app.Deactivated += async (s, e) =>
         {
@@ -217,6 +219,23 @@ public class NotifyIconService : IDisposable
         QueueTrayStateRefresh();
     }
 
+    private void OnSyncStatusChanged(object? sender, SyncStatus status)
+    {
+        if (status.State == SyncState.Connected && _lastIssueIsSyncFailure)
+        {
+            _lastIssueSummary = null;
+            _lastIssueIsSyncFailure = false;
+        }
+
+        QueueTrayStateRefresh();
+    }
+
+    /// <summary>A problem with the connection comes first, because nothing else works without it.</summary>
+    private string? GetCurrentIssue()
+    {
+        return _bitwardenService.Status is { NeedsAttention: true, Message: { } message } ? message : _lastIssueSummary;
+    }
+
     private void OnDatabaseUpdated(SyncResponse syncResponse)
     {
         _lastSyncTime = DateTimeOffset.UtcNow;
@@ -240,7 +259,7 @@ public class NotifyIconService : IDisposable
     {
         try
         {
-            await _bitwardenService.RefreshLocalDatabaseAsync();
+            await _bitwardenService.SyncNowAsync();
             _lastSyncTime = DateTimeOffset.UtcNow;
             _lastIssueSummary = null;
             ShowBalloonNotification("Sync Complete", "Vault data refreshed.", Forms.ToolTipIcon.Info);
@@ -249,6 +268,7 @@ public class NotifyIconService : IDisposable
         catch (Exception ex)
         {
             HandleOperationFailure("Sync failed", ex, showBalloon: true);
+            _lastIssueIsSyncFailure = true;
         }
     }
 
@@ -262,7 +282,7 @@ public class NotifyIconService : IDisposable
         return TrayStatusFormatter.GetVisualState(
             _autoTypeViewModel.IsAutoTypeEnabled,
             _state.GetState() == AutoTypeConfigurationStates.Configured,
-            _lastIssueSummary);
+            GetCurrentIssue());
     }
 
     private Icon? GetCurrentIcon()
@@ -307,11 +327,12 @@ public class NotifyIconService : IDisposable
 
         var isAutoTypeEnabled = _autoTypeViewModel.IsAutoTypeEnabled;
         var visualState = GetCurrentVisualState();
+        var issue = GetCurrentIssue();
         _statusMenuItem.Text = TrayStatusFormatter.GetStatusText(visualState);
         _lastSyncMenuItem.Text = TrayStatusFormatter.GetSyncText(_lastSyncTime);
         _lastBackupMenuItem.Text = TrayStatusFormatter.GetBackupText(_backupSettings.LastBackupTime);
-        _lastIssueMenuItem.Text = TrayStatusFormatter.GetIssueText(_lastIssueSummary);
-        _lastIssueMenuItem.Visible = !string.IsNullOrWhiteSpace(_lastIssueSummary);
+        _lastIssueMenuItem.Text = TrayStatusFormatter.GetIssueText(issue);
+        _lastIssueMenuItem.Visible = !string.IsNullOrWhiteSpace(issue);
         _toggleAutoTypeMenuItem.Text = TrayStatusFormatter.GetToggleMenuText(isAutoTypeEnabled);
         _notifyIcon.Icon = _isNoMatchPulseActive ? _warningIcon ?? GetCurrentIcon() : GetCurrentIcon();
         _notifyIcon.Text = TrayStatusFormatter.GetNotifyIconText(visualState);
@@ -974,6 +995,7 @@ public class NotifyIconService : IDisposable
             _autoTypeViewModel.PropertyChanged -= AutoTypeViewModel_PropertyChanged;
             _autoTypeViewModel.NoMatchDetected -= AutoTypeViewModel_NoMatchDetected;
             _state.StateChanged -= OnConfigurationStateChanged;
+            _bitwardenService.StatusChanged -= OnSyncStatusChanged;
             _noMatchPulseCancellationTokenSource?.Cancel();
             _noMatchPulseCancellationTokenSource?.Dispose();
             _notifyIcon.Visible = false;

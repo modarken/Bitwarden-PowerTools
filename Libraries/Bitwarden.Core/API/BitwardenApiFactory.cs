@@ -58,6 +58,7 @@ public static class BitwardenApiFactory
         {
             BaseAddress = new Uri(baseAddress)
         };
+        BitwardenClientIdentity.ApplyTo(httpClient.DefaultRequestHeaders);
 
         var settings = new RefitSettings
         {

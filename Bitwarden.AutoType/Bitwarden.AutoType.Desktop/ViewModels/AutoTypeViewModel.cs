@@ -93,6 +93,10 @@ public partial class AutoTypeViewModel : IDisposable
         IsPinned = !IsPinned;
     }
 
+    /// <summary>The state of the connection and the reason, for the view.</summary>
+    [ObservableProperty]
+    private SyncStatus _syncStatus;
+
     [ObservableProperty]
     private bool _isRunningAsAdmin;
 
@@ -171,12 +175,11 @@ public partial class AutoTypeViewModel : IDisposable
     {
         try
         {
-            await _bitwardenService.RefreshLocalDatabaseAsync();
-
+            await _bitwardenService.SyncNowAsync();
         }
         catch (Exception e)
         {
-            _logger.Log(LogLevel.Error, $"{nameof(AutoTypeViewModel)}.{nameof(Refresh)}() Exception:'{e.Message}'");
+            _logger.Log(LogLevel.Error, $"{nameof(AutoTypeViewModel)}.{nameof(Refresh)}() Exception:'{e.GetType().Name}'");
         }
     }
 
@@ -195,7 +198,9 @@ public partial class AutoTypeViewModel : IDisposable
         _autoTypeSettings = autoTypeSettings;
         _save = save;
         _state = state;
-        
+        _syncStatus = bitwardenService.Status;
+        _bitwardenService.StatusChanged += OnSyncStatusChanged;
+
         // Check elevation status
         IsRunningAsAdmin = ElevationHelper.IsRunningAsAdministrator();
         
@@ -211,6 +216,11 @@ public partial class AutoTypeViewModel : IDisposable
         Task.Run(() => InitializeRegexListAsync()); // Run the method asynchronously
         _hotkeyService.RegisterOnHotKeyAction(OnHotKeyHandler);
         _state.StateChanged += OnConfigurationStateChanged;
+    }
+
+    private void OnSyncStatusChanged(object? sender, SyncStatus status)
+    {
+        SyncStatus = status;
     }
 
     #region Database Management
@@ -242,7 +252,7 @@ public partial class AutoTypeViewModel : IDisposable
             }
             catch (Exception e)
             {
-                _logger.Log(LogLevel.Error, $"{nameof(AutoTypeViewModel)}.{nameof(InitializeRegexListAsync)}() Exception:'{e.Message}'");
+                _logger.Log(LogLevel.Error, $"{nameof(AutoTypeViewModel)}.{nameof(InitializeRegexListAsync)}() Exception:'{e.GetType().Name}'");
             }
         }
         else
@@ -515,6 +525,7 @@ public partial class AutoTypeViewModel : IDisposable
     public void Dispose()
     {
         _state.StateChanged -= OnConfigurationStateChanged;
+        _bitwardenService.StatusChanged -= OnSyncStatusChanged;
     }
 
     #endregion IDisposable
