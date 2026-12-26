@@ -49,7 +49,7 @@ public abstract record SequencePart
     /// <summary>What is wrong with this part, as a part of a sentence. Null when it can be typed.</summary>
     public string? Problem => this switch
     {
-        Unknown unknown => $"the rule has {unknown.Token}, which AutoType does not know",
+        Unknown unknown => $"the rule has {unknown.Token}, which {AppName.Short} does not know",
         OldNumber old => $"the rule has {old.Token}, which stood for {{{SequenceParser.GetNameOfOldNumber(old.Number)}}} in older versions; write that, or {{DELAY={old.Number}}} for a pause",
         _ => null,
     };

@@ -71,7 +71,7 @@ public static class SequenceSummary
         _ => "something unknown",
     };
 
-    private static string Describe(VirtualKeys key)
+    internal static string Describe(VirtualKeys key)
     {
         return Keys.TryGetValue(key, out var name) ? name
             : key is >= VirtualKeys.F1 and <= VirtualKeys.F12 ? $"F{key - VirtualKeys.F1 + 1}"
