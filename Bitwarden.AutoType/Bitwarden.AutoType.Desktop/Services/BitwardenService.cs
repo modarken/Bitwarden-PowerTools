@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Bitwarden.AutoType.Desktop.Helpers;
@@ -665,7 +664,7 @@ public class BitwardenService : WPFBackgroundService
         var preLogin = await GetPreLoginForSignInAsync(server).ConfigureAwait(false);
 
         var masterKey = BitwardenCrypto.DeriveMasterKey(masterPassword, _bitwardenClientConfiguration.email!, preLogin.KdfIterations);
-        var masterPasswordHash = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, Encoding.ASCII.GetBytes(masterPassword));
+        var masterPasswordHash = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, masterPassword);
 
         TokenResponse? tokenResponse;
         if (string.IsNullOrWhiteSpace(twoFactorToken))

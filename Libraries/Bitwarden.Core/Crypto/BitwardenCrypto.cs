@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Bitwarden.Core.Crypto;
@@ -7,19 +7,19 @@ public static class BitwardenCrypto
 {
     public static byte[] DeriveMasterKey(string masterPassword, string email, int iterations)
     {
-        return PBKDF2Hash(Encoding.ASCII.GetBytes(masterPassword), Encoding.ASCII.GetBytes(email.ToLower()), iterations);
+        // As Bitwarden's own clients do it. Anything else gives another key.
+        var salt = email.Trim().ToLowerInvariant();
+        return PBKDF2Hash(Encoding.UTF8.GetBytes(masterPassword), Encoding.UTF8.GetBytes(salt), iterations);
     }
 
     public static string DeriveMasterPasswordHash(string masterPassword, string email, int iterations)
     {
-        var masterHash = PBKDF2Hash(Encoding.ASCII.GetBytes(masterPassword), Encoding.ASCII.GetBytes(email.ToLower()), iterations);
-        var masterPasswordHash = PBKDF2Hash(masterHash, Encoding.ASCII.GetBytes(masterPassword), 1);
-        return Convert.ToBase64String(masterPasswordHash);
+        return DeriveMasterPasswordHashFromMasterKey(DeriveMasterKey(masterPassword, email, iterations), masterPassword);
     }
 
-    public static string DeriveMasterPasswordHashFromMasterKey(byte[] masterKey, byte[] masterPasswordSalt)
+    public static string DeriveMasterPasswordHashFromMasterKey(byte[] masterKey, string masterPassword)
     {
-        var masterPasswordHash = PBKDF2Hash(masterKey, masterPasswordSalt, 1);
+        var masterPasswordHash = PBKDF2Hash(masterKey, Encoding.UTF8.GetBytes(masterPassword), 1);
         return Convert.ToBase64String(masterPasswordHash);
     }
 
