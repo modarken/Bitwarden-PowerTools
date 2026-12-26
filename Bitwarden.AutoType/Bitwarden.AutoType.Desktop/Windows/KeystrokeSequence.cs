@@ -33,6 +33,12 @@ public sealed record EmulatedKeystroke
     /// <summary>Text that is worked out only when it is its turn, because it gets old: a one-time code.</summary>
     public Func<string>? CreateText { get; init; }
 
+    /// <summary>
+    /// How long to wait before <see cref="CreateText"/>, because the present text would be too old in a moment. Zero when it
+    /// is good.
+    /// </summary>
+    public Func<TimeSpan>? GetWait { get; init; }
+
     /// <summary>How long the key stays down. Null for the usual time.</summary>
     public TimeSpan? PressTime { get; init; }
 

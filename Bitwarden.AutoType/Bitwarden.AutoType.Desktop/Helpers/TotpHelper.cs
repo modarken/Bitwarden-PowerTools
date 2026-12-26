@@ -7,9 +7,31 @@ namespace Bitwarden.AutoType.Desktop.Helpers;
 
 public static class TotpHelper
 {
+    /// <summary>A code that ends sooner than this may be refused before it is sent.</summary>
+    private static readonly TimeSpan ShortestLife = TimeSpan.FromSeconds(3);
+
+    /// <summary>How long to wait for a code that lives long enough. Zero when the present one does.</summary>
+    /// <exception cref="NotSupportedException">As with <see cref="GenerateTotpCode"/>.</exception>
+    public static TimeSpan GetWait(string secret, DateTime utcNow)
+    {
+        var (_, period) = Read(secret);
+        var left = GetTimeLeft(period, utcNow);
+
+        // Half the period, so that a very short one does not wait for ever.
+        return left < ShortestLife && left < period / 2 ? left : TimeSpan.Zero;
+    }
+
+    /// <summary>How long the present code is still good.</summary>
+    /// <exception cref="NotSupportedException">As with <see cref="GenerateTotpCode"/>.</exception>
+    public static TimeSpan GetTimeLeft(string secret, DateTime utcNow) => GetTimeLeft(Read(secret).Period, utcNow);
+
+    private static TimeSpan GetTimeLeft(TimeSpan period, DateTime utcNow) => period - TimeSpan.FromTicks((utcNow - DateTime.UnixEpoch).Ticks % period.Ticks);
+
     /// <param name="secret">What stands in the login: a base32 secret or an "otpauth://totp/" address.</param>
     /// <exception cref="NotSupportedException">Its message says in a part of a sentence why there is no code.</exception>
-    public static string GenerateTotpCode(string secret, DateTime utcNow)
+    public static string GenerateTotpCode(string secret, DateTime utcNow) => Read(secret).Codes.ComputeTotp(utcNow);
+
+    private static (Totp Codes, TimeSpan Period) Read(string secret)
     {
         secret = secret.Trim();
         var (digits, period, algorithm) = (6, 30, OtpHashMode.Sha1);
@@ -39,7 +61,7 @@ public static class TotpHelper
             };
         }
 
-        return new Totp(Decode(secret), period, algorithm, digits).ComputeTotp(utcNow);
+        return (new Totp(Decode(secret), period, algorithm, digits), TimeSpan.FromSeconds(period));
     }
 
     private static int GetNumber(string? text, int usual, int highest)

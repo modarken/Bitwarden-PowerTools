@@ -157,6 +157,84 @@ public class HotkeyDecisionTests
     }
 
     [Theory]
+    [InlineData(PieceKind.UserName, "1", PieceKind.Password)]
+    [InlineData(PieceKind.Password, "1", PieceKind.Password)]
+    [InlineData(PieceKind.Password, "code", PieceKind.Code)]
+    [InlineData(PieceKind.All, "code", PieceKind.Code)]
+    [InlineData(PieceKind.All, "1", PieceKind.Password)]
+    [InlineData(PieceKind.Code, "code", PieceKind.All)]
+    [InlineData(PieceKind.Field, "code", PieceKind.Password)]
+    [InlineData(PieceKind.PreviousPassword, "1", PieceKind.Password)]
+    [InlineData(PieceKind.UserName, "only name", PieceKind.All)]
+    public void SecondPressOffersTheNextPiece(PieceKind typed, string id, PieceKind expected)
+    {
+        var index = LoginIndex.Create(
+            [Cipher("1", "Ledger"), Cipher("code", "With code", change: c => c.Login!.Totp = "SECRET"), Cipher("only name", "Name", change: c => c.Login!.Password = null)], _ => text => text);
+        var other = new RememberedLogin("1") { Titles = ["Welcome"] };
+        var decision = HotkeyDecision.Decide(new HotkeySituation
+        {
+            Index = index, Title = "Second page", Program = "someprogram", Remembered = [other, new(id)], Recent = new RecentRun(id, new Piece(typed), Standard),
+        });
+
+        Assert.Equal(HotkeyStep.Choose, decision.Step);
+        Assert.Equal((id, LoginOrigin.JustTyped), (decision.Request!.Known[0].Login.Id, decision.Request.Known[0].Origin));
+        Assert.Equal(expected, decision.Request.Piece.Kind);
+    }
+
+    [Fact]
+    public void SecondPressOpensTheListAlsoForARule()
+    {
+        var rule = Rule("1");
+        var situation = Plain with { Rules = [rule], Recent = new RecentRun("1", Piece.All, Standard) };
+        Assert.Equal(Piece.Password, Choose(situation).Piece);
+        Assert.Equal(HotkeyStep.Type, HotkeyDecision.Decide(situation with { Recent = new RecentRun("gone", Piece.All, Standard) }).Step);
+
+        // {NEXT}: each press types a part, as long as the same rule fits.
+        rule = rule with { Sequence = "{USERNAME}{NEXT}{PASSWORD}" };
+        situation = situation with { Rules = [rule, Rule("2")], Recent = new RecentRun("1", Piece.All, rule.Sequence, NextPress: 1) };
+        var next = HotkeyDecision.Decide(situation);
+        Assert.Equal((HotkeyStep.Type, rule, 1), (next.Step, next.Row, next.Press));
+        Assert.Equal(HotkeyStep.Choose, HotkeyDecision.Decide(situation with { Rules = [Rule("1"), Rule("2")] }).Step);
+    }
+
+    [Fact]
+    public void TheLastRunCountsForTwoMinutesInTheSameProgram()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var recent = new RecentRuns(clock);
+        var run = new RecentRun("1", Piece.UserName, Standard);
+        var place = Place.Create(@"C:\Apps\ledger.exe", "Main");
+        recent.Note(place, run);
+        Assert.Same(run, recent.Find(Place.Create(@"c:\apps\LEDGER.exe", "Dialog")));
+        Assert.Null(recent.Find(Place.Create(@"C:\Other\ledger.exe", "Main")));
+        Assert.Null(recent.Find(null));
+
+        clock.Advance(RecentRuns.Lifetime - TimeSpan.FromSeconds(1));
+        Assert.Same(run, recent.Find(place));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Null(recent.Find(place));
+
+        recent.Note(place, run);
+        recent.Clear();
+        Assert.Null(recent.Find(place));
+        recent.Note(place, run);
+        recent.Note(null, run);
+        Assert.Null(recent.Find(place));
+    }
+
+    [Fact]
+    public void OnlyALoginThatNobodyNamedIsNewHere()
+    {
+        var mark = new BitwardenMark(Index.Find("2")!, IsForPath: true);
+        var request = Choose(Plain with { Rules = [Rule("1")], Marks = [mark] });
+        Assert.All(request.Known, row => Assert.False(row.IsNewHere));
+        Assert.True(request.Searched.Single(row => row.Login.Id == "3").IsNewHere);
+        Assert.True(Choose(Plain with { Marks = [mark with { IsForPath = false }] }).Known[0].IsNewHere);
+        Assert.False(Choose(Plain with { Remembered = [new("3")] }).Known[0].IsNewHere);
+        Assert.True(Choose(Plain with { Title = "Payroll" }).Guesses[0].IsNewHere);
+    }
+
+    [Theory]
     [InlineData("Harbour VPN", "Harbour VPN - Sign in", "anything", true)]
     [InlineData("Harbour VPN", "Connect", "harbourvpn", true)]
     [InlineData("Harbour VPN", "Connect", "vpn", true)]

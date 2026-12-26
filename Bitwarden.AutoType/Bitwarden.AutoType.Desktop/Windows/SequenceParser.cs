@@ -14,7 +14,10 @@ public enum LoginValue
     Password,
     Url,
     Notes,
-    OneTimeCode
+    OneTimeCode,
+
+    /// <summary>The one before the present password. Only the list offers it, no rule can name it.</summary>
+    PreviousPassword,
 }
 
 /// <summary>One part of the sequence of a rule.</summary>
@@ -30,6 +33,12 @@ public abstract record SequencePart
 
     public sealed record Field(string Name) : SequencePart;
 
+    /// <summary>Marks everything in the field and deletes it.</summary>
+    public sealed record ClearField : SequencePart;
+
+    /// <summary>What follows is typed at the next press of the hotkey.</summary>
+    public sealed record NextPress : SequencePart;
+
     /// <summary>Has the form of a placeholder, but is none.</summary>
     public sealed record Unknown(string Token) : SequencePart;
 }
@@ -43,6 +52,8 @@ public abstract record SequencePart
 /// {ENTER:1500}              held for that many milliseconds
 /// {CONTROL:DOWN}            held until {CONTROL:UP}
 /// {PASSWORD} {FIELD:pin}    a value of the login
+/// {CLEARFIELD}              empties the field
+/// {NEXT}                    the rest follows at the next press of the hotkey
 /// </code>
 /// </remarks>
 public static partial class SequenceParser
@@ -126,6 +137,30 @@ public static partial class SequenceParser
         }
     }
 
+    /// <summary>What each press of the hotkey types. There is always at least one.</summary>
+    public static IReadOnlyList<IReadOnlyList<SequencePart>> ParsePresses(string sequence)
+    {
+        var presses = new List<List<SequencePart>> { new() };
+        foreach (var part in Parse(sequence))
+        {
+            if (part is not SequencePart.NextPress)
+            {
+                presses[^1].Add(part);
+            }
+            else if (presses[^1].Count > 0)
+            {
+                presses.Add([]);
+            }
+        }
+
+        if (presses is [.., { Count: 0 }] and not [_])
+        {
+            presses.RemoveAt(presses.Count - 1);
+        }
+
+        return presses;
+    }
+
     private static SequencePart? ParseToken(string token)
     {
         // Numbers come first, and names are looked up as names only: a number must never stand for a value of the login.
@@ -139,6 +174,14 @@ public static partial class SequenceParser
         if (LoginValues.TryGetValue(token.Trim(), out var value))
         {
             return new SequencePart.Login(value);
+        }
+
+        switch (token.Trim().ToUpperInvariant())
+        {
+            case "CLEARFIELD":
+                return new SequencePart.ClearField();
+            case "NEXT":
+                return new SequencePart.NextPress();
         }
 
         var colon = token.IndexOf(':');

@@ -63,13 +63,17 @@ public sealed record HotkeySituation
     /// <summary>What was picked at this place before.</summary>
     public IReadOnlyList<RememberedLogin> Remembered { get; init; } = [];
 
+    /// <summary>What was typed in this program within the last two minutes.</summary>
+    public RecentRun? Recent { get; init; }
+
     /// <summary>When a login was used at this place, for the order.</summary>
     public Func<string, DateTimeOffset?> GetLastUse { get; init; } = _ => null;
 }
 
 /// <param name="Row">What to type, for <see cref="HotkeyStep.Type"/>.</param>
 /// <param name="Request">What to offer, for <see cref="HotkeyStep.Choose"/>.</param>
-public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, PickerRequest? Request = null)
+/// <param name="Press">Which part of a sequence with {NEXT} to type.</param>
+public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, PickerRequest? Request = null, int Press = 0)
 {
     /// <summary>
     /// Programs that show many targets. Web pages and remote hosts choose the title, so the title proves nothing. The last
@@ -108,6 +112,22 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
         }
 
         var known = FindKnown(situation, index);
+        if (situation.Recent is { } recent)
+        {
+            // The one who wrote {NEXT} into a rule asked for one part at each press.
+            if (recent.NextPress is { } press && situation.Rules.FirstOrDefault(rule => rule.Login.Id == recent.LoginId && rule.Sequence == recent.Sequence) is { } cut)
+            {
+                return new(HotkeyStep.Type, cut, Press: press);
+            }
+
+            var last = known.Select(login => login.Row).FirstOrDefault(row => row.Login.Id == recent.LoginId);
+            if (last is not null)
+            {
+                PickerRow[] rows = [last with { Origin = LoginOrigin.JustTyped }, .. known.Select(login => login.Row).Where(row => row.Login.Id != recent.LoginId)];
+                return new(HotkeyStep.Choose, Request: CreateRequest(situation, index, rows) with { Piece = recent.GetNextPiece(last.Login) });
+            }
+        }
+
         if (known is [{ MayTypeAtOnce: true } only])
         {
             return new(HotkeyStep.Type, only.Row);
@@ -193,6 +213,10 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
     private static PickerRow CreateRow(LoginIndex index, LoginInfo login, LoginOrigin origin, RememberedLogin? remembered, bool isFirstTime)
     {
         var sequence = index.GetSequence(login);
-        return new PickerRow(login, origin, isFirstTime || remembered is { PressesEnter: false } ? LoginIndex.WithoutEnter(sequence) : sequence, isFirstTime);
+        return new PickerRow(login, origin, isFirstTime || remembered is { PressesEnter: false } ? LoginIndex.WithoutEnter(sequence) : sequence, isFirstTime)
+        {
+            // Without a first time and without a memory it is a mark with the path.
+            IsNewHere = isFirstTime && remembered is null,
+        };
     }
 }

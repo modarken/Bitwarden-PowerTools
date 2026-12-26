@@ -61,8 +61,15 @@ public enum LoginOrigin
 }
 
 /// <param name="Sequence">What the piece "All" types.</param>
-/// <param name="IsFirstTime">The login was never typed in this program, so the sequence has no Enter at its end.</param>
-public sealed record PickerRow(LoginInfo Login, LoginOrigin Origin, string Sequence, bool IsFirstTime = false);
+/// <param name="IsFirstTime">The whole sequence was never typed in this program, so it has no Enter at its end.</param>
+public sealed record PickerRow(LoginInfo Login, LoginOrigin Origin, string Sequence, bool IsFirstTime = false)
+{
+    /// <summary>
+    /// Nobody said yet that this login belongs to this program: no rule, no path in the vault, no earlier pick. Windows asks
+    /// for the PIN then.
+    /// </summary>
+    public bool IsNewHere { get; init; }
+}
 
 /// <summary>Everything that the list shows.</summary>
 /// <param name="Title">The title of the window that will be typed into.</param>

@@ -301,6 +301,57 @@ public class AutoTyperTests
         Assert.Equal("a" + late, string.Concat(_desktop.Items));
     }
 
+    [Theory]
+    [InlineData(2.0, true)]
+    [InlineData(3.0, false)]
+    public async Task CodeThatEndsInAMomentWaitsForTheNext(double secondsLeft, bool waits)
+    {
+        const string Secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"; // of the examples in RFC 6238
+        var newPeriod = DateTimeOffset.FromUnixTimeSeconds(1111111080);
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(newPeriod.AddSeconds(-secondsLeft));
+        _desktop.OnDelay = () => clock.Advance(_desktop.Waited > TimeSpan.FromMilliseconds(250) ? TimeSpan.FromMilliseconds(25) : TimeSpan.Zero);
+        var waited = new List<TimeSpan>();
+        var sequence = new BitwardenKeystrokeSequence("{TOTP}", null, new Cipher { Login = new() { Totp = Secret } }, value => value, clock);
+
+        var result = await _typer.TypeAsync(Wanted, "title", sequence, waited.Add);
+
+        Assert.Equal(TypingEnd.Typed, result.End);
+        Assert.Equal(waits ? [TimeSpan.FromSeconds(secondsLeft)] : [], waited);
+        Assert.Equal(TotpHelper.GenerateTotpCode(Secret, (waits ? newPeriod : newPeriod.AddSeconds(-1)).UtcDateTime), string.Concat(_desktop.Items));
+    }
+
+    [Fact]
+    public async Task UserStopsTheWaitForACode()
+    {
+        var item = new EmulatedKeystroke { CreateText = () => "1", GetWait = () => TimeSpan.FromSeconds(2) };
+        var result = await _typer.TypeAsync(Wanted, "title", new Items(item), _ => _desktop.OnDelay = () => _desktop.UserPresses((byte)VirtualKeys.Escape, staysDown: false));
+        Assert.Equal((TypingEnd.UserInput, false), (result.End, result.HasTyped));
+
+        // A clock that stands still does not hold the run for ever.
+        _desktop.OnDelay = null;
+        Assert.Equal(TypingEnd.Typed, (await _typer.TypeAsync(Wanted, "title", new Items(item))).End);
+    }
+
+    private sealed class Items(params EmulatedKeystroke[] items) : IKeystrokeProvider
+    {
+        public IKeystrokeConfiguration Configuration { get; } = new DefaultKeystrokeConfiguration();
+
+        public IEnumerable<EmulatedKeystroke> Provide() => items;
+    }
+
+    [Theory]
+    [InlineData(10, 9)]
+    [InlineData(2, 1)]
+    [InlineData(2, 0)]
+    public void CodeWithAVeryShortPeriodNeverWaitsForEver(int period, int second)
+    {
+        const string Secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        var address = $"otpauth://totp/x?secret={Secret}&period={period}";
+        var wait = TotpHelper.GetWait(address, DateTime.UnixEpoch.AddSeconds(second));
+        Assert.Equal(TimeSpan.FromSeconds(second == 9 ? 1 : 0), wait);
+        Assert.Equal(TimeSpan.FromSeconds(period - second), TotpHelper.GetTimeLeft(address, DateTime.UnixEpoch.AddSeconds(second)));
+    }
+
     [Fact]
     public async Task CharactersThatTheRulePressesWithCtrlAreKeysOfTheLayoutOfTheWindow()
     {

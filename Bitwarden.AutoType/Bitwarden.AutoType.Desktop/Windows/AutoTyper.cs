@@ -95,7 +95,8 @@ public sealed class AutoTyper(ITypingDesktop desktop)
     /// <param name="target">The window that was in front when the user pressed the hotkey.</param>
     /// <param name="title">Its title at that moment.</param>
     /// <param name="keystrokes">What to type.</param>
-    public async Task<TypingResult> TypeAsync(TargetWindow target, string title, IKeystrokeProvider keystrokes)
+    /// <param name="onWait">Hears once how long a run waits for a fresh one-time code. A key or a click stops the run then too.</param>
+    public async Task<TypingResult> TypeAsync(TargetWindow target, string title, IKeystrokeProvider keystrokes, Action<TimeSpan>? onWait = null)
     {
         // Everything is worked out before the first key.
         EmulatedKeystroke[] items;
@@ -128,6 +129,7 @@ public sealed class AutoTyper(ITypingDesktop desktop)
                 var isLast = i == items.Length - 1;
                 if (items[i].CreateText is { } createText)
                 {
+                    await WaitForFreshTextAsync(keys, items[i], onWait).ConfigureAwait(false);
                     EmulatedKeystroke[] text = [.. KeystrokeSequence.FromText(createText())];
                     _ = TryChooseKeys(text, target, isCapsLockOn);
                     for (var j = 0; j < text.Length; j++)
@@ -150,6 +152,23 @@ public sealed class AutoTyper(ITypingDesktop desktop)
         finally
         {
             keys.ReleaseAll();
+        }
+    }
+
+    private async Task WaitForFreshTextAsync(Keys keys, EmulatedKeystroke item, Action<TimeSpan>? onWait)
+    {
+        if (item.GetWait?.Invoke() is not { } wait || wait <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        onWait?.Invoke(wait);
+
+        // The second limit is for a clock that is set back meanwhile.
+        for (var waited = TimeSpan.Zero; item.GetWait() > TimeSpan.Zero && waited < wait + TimeSpan.FromSeconds(1); waited += Step)
+        {
+            await desktop.Delay(Step).ConfigureAwait(false);
+            keys.StopUnlessAllIsWell();
         }
     }
 
@@ -329,7 +348,7 @@ public sealed class AutoTyper(ITypingDesktop desktop)
             _held.Clear();
         }
 
-        private void StopUnlessAllIsWell()
+        public void StopUnlessAllIsWell()
         {
             StopIfUserActed();
 

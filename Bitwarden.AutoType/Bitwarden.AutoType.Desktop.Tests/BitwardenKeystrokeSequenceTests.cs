@@ -134,6 +134,37 @@ public class BitwardenKeystrokeSequenceTests
             sequence => Assert.True(AutoTypeAuthoringValidator.ValidateSequence(sequence).IsValid));
     }
 
+    [Fact]
+    public void ClearsTheFieldLikeAPersonWould()
+    {
+        Assert.Equal([(0x11, EmulatedKeystrokeTypes.Down), (0x41, EmulatedKeystrokeTypes.Press), (0x11, EmulatedKeystrokeTypes.Up), (0x2E, EmulatedKeystrokeTypes.Press)],
+            Provide("{ClearField}").Select(item => ((int)item.VirtualKey!, item.DirectionType)));
+        Assert.True(AutoTypeAuthoringValidator.ValidateSequence("{CLEARFIELD}{USERNAME}{NEXT}{PASSWORD}").IsValid);
+    }
+
+    [Theory]
+    [InlineData("ab", "ab")]
+    [InlineData("a{NEXT}b{next}c", "a|b|c")]
+    [InlineData("{NEXT}a{NEXT}{NEXT}b{NEXT}", "a|b")]
+    [InlineData("{NEXT}", "")]
+    public void NextCutsTheSequence(string sequence, string expected)
+    {
+        var presses = SequenceParser.ParsePresses(sequence);
+        Assert.Equal(expected, string.Join('|', presses.Select(press => string.Concat(press.Cast<SequencePart.Text>().Select(text => text.Value)))));
+    }
+
+    [Fact]
+    public void PreviousPasswordIsTheNewestOldOne()
+    {
+        var cipher = new Cipher
+        {
+            PasswordHistory = [new() { Password = "older", LastUsedDate = new(2024, 1, 1) }, new() { Password = "x", LastUsedDate = new(2025, 1, 1) }, new() { LastUsedDate = new(2026, 1, 1) }],
+        };
+        SequencePart[] sequence = [new SequencePart.Login(LoginValue.PreviousPassword)];
+        Assert.Equal("x", Assert.Single(new BitwardenKeystrokeSequence(sequence, null, cipher, text => text).Provide()).Character);
+        Assert.Throws<SequenceException>(() => new BitwardenKeystrokeSequence(sequence, null, new Cipher(), text => text).Provide());
+    }
+
     private static readonly Cipher Login = new() { Name = "n", Login = new() { Username = "u", Password = "p" } };
 
     private static EmulatedKeystroke[] Provide(string sequence, Cipher? cipher = null)

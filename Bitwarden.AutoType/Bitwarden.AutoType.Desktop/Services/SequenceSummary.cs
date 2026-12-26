@@ -21,6 +21,7 @@ public static class SequenceSummary
         [LoginValue.Url] = "address",
         [LoginValue.Notes] = "notes",
         [LoginValue.OneTimeCode] = "one-time code",
+        [LoginValue.PreviousPassword] = "previous password",
     };
 
     private static readonly Dictionary<VirtualKeys, string> Keys = new()
@@ -55,6 +56,8 @@ public static class SequenceSummary
     {
         SequencePart.Text => FixedText,
         SequencePart.Pause => "a pause",
+        SequencePart.ClearField => "empty the field",
+        SequencePart.NextPress => "wait for the next press",
         SequencePart.Login login => Values[login.Value],
         SequencePart.Field field => $"field “{field.Name}”",
         SequencePart.Key { Keystroke: var keystroke } => keystroke.DirectionType switch
