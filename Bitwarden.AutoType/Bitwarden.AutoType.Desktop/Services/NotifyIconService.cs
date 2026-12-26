@@ -206,7 +206,7 @@ public class NotifyIconService : IDisposable
 
         _mainWindow.PositionWindow();
 
-        _notifyIcon.Visible = true;
+        _notifyIcon.Visible = !TestCopy.IsActive;
         RefreshTrayState();
     }
 

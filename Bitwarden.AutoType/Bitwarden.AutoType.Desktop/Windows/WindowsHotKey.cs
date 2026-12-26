@@ -3,6 +3,7 @@ namespace Bitwarden.AutoType.Desktop.Windows;
 using System;
 using System.Text.Json.Serialization;
 using System.Windows.Interop;
+using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Windows.Native;
 
 [Serializable]
@@ -39,6 +40,12 @@ public sealed class WindowsHotKey : IDisposable
 
     public bool RegisterHotKey()
     {
+        if (TestCopy.IsActive)
+        {
+            // The hotkey belongs to the installed AutoType.
+            return true;
+        }
+
         bool result = false;
 
         App.Current.Dispatcher.Invoke(() =>
@@ -64,6 +71,11 @@ public sealed class WindowsHotKey : IDisposable
 
     public void Dispose()
     {
+        if (TestCopy.IsActive)
+        {
+            return;
+        }
+
         App.Current.Dispatcher.Invoke(() =>
         {
             WindowsDLLs.UnregisterHotKey(IntPtr.Zero, ID);

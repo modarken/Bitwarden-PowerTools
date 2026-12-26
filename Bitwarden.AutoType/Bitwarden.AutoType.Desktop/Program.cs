@@ -1,4 +1,5 @@
 using System;
+using Bitwarden.AutoType.Desktop.Helpers;
 using Velopack;
 
 namespace Bitwarden.AutoType.Desktop;
@@ -16,7 +17,7 @@ public static class Program
     /// This handles install, uninstall, and update hooks.
     /// </remarks>
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
         // Velopack initialization - MUST be first!
         // This handles:
@@ -28,10 +29,15 @@ public static class Program
             .OnFirstRun(v => OnFirstRun(v))
             .Run();
 
+        if (!TestCopy.TryApply(args))
+        {
+            return 2;
+        }
+
         // Normal WPF startup
         var app = new App();
         app.InitializeComponent();
-        app.Run();
+        return app.Run();
     }
 
     /// <summary>
