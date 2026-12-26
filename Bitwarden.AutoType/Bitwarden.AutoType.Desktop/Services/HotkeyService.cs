@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -46,9 +46,9 @@ public class HotkeyService : IDisposable
             {
                 if (_isEnabled && !_isActive)
                 {
-                    CheckHotkey();
+                    RunOnUiThread(CheckHotkey);
                 }
-                await Task.Delay(5000); // Wait for 1 second before checking again
+                await Task.Delay(5000);
             }
         }, _cancellationTokenSource.Token);
     }
@@ -58,9 +58,17 @@ public class HotkeyService : IDisposable
         _cancellationTokenSource?.Cancel();
     }
 
-    private void CheckHotkey()
+    /// <summary>
+    /// The user switches on and off on the thread of the windows, and Windows wants the hotkey there too. So the check
+    /// runs there as a whole, and nothing can come between its question and its answer. A lock would not do: it would be
+    /// held by one thread while Windows waits for the other.
+    /// </summary>
+    protected virtual void RunOnUiThread(Action action) => App.Current?.Dispatcher.InvokeAsync(action);
+
+    /// <summary>Tries again for a hotkey that another program had.</summary>
+    protected void CheckHotkey()
     {
-        if (IsEnabled)
+        if (_isEnabled && !_isActive)
         {
             Disable();
             Enable();
@@ -78,7 +86,7 @@ public class HotkeyService : IDisposable
         _save(_autoTypeSettings);
     }
 
-    public void Enable()
+    public virtual void Enable()
     {
         if (_autoTypeSettings.WindowsHotKey is null)
         {
@@ -93,7 +101,7 @@ public class HotkeyService : IDisposable
         }
 
         _hotKeyNew.SetAction(ExecuteOnHotKey);
-        var success = _hotKeyNew.RegisterHotKey();
+        var success = Register(_hotKeyNew);
 
         _isActive = success;
 
@@ -102,13 +110,21 @@ public class HotkeyService : IDisposable
         _isEnabled = true;
     }
 
-    public void Disable()
+    public virtual void Disable()
     {
-        _hotKeyNew?.Dispose();
+        if (_hotKeyNew is not null)
+        {
+            Unregister(_hotKeyNew);
+        }
+
         _isActive = false;
         _isEnabled = false;
         OnActiveChanged?.Invoke(this, false);
     }
+
+    protected virtual bool Register(WindowsHotKey hotKey) => hotKey.RegisterHotKey();
+
+    protected virtual void Unregister(WindowsHotKey hotKey) => hotKey.Dispose();
 
     public void RegisterOnHotKeyAction(Action<WindowsHotKey> onHotkey)
     {
@@ -118,7 +134,7 @@ public class HotkeyService : IDisposable
         }
     }
 
-    private void ExecuteOnHotKey(WindowsHotKey hotKey)
+    protected void ExecuteOnHotKey(WindowsHotKey hotKey)
     {
         foreach (var action in _hotKeyActions)
         {

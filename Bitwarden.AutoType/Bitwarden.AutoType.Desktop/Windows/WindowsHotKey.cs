@@ -1,8 +1,9 @@
-﻿namespace Bitwarden.AutoType.Desktop.Windows;
+namespace Bitwarden.AutoType.Desktop.Windows;
 
 using System;
 using System.Text.Json.Serialization;
 using System.Windows.Interop;
+using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Windows.Native;
 
 [Serializable]
@@ -21,6 +22,10 @@ public sealed class WindowsHotKey : IDisposable
     [JsonIgnore]
     public Action<WindowsHotKey>? Action { get; set; }
 
+    /// <summary>What Windows is asked for. Without NoRepeat a held hotkey counts as pressed again and again.</summary>
+    [JsonIgnore]
+    public RegisterHotKeyModifiers RegisteredModifiers => KeyModifiers | RegisterHotKeyModifiers.NoRepeat;
+
     public WindowsHotKey(VirtualKeys key, RegisterHotKeyModifiers keyModifiers)
     {
         Key = key;
@@ -35,11 +40,17 @@ public sealed class WindowsHotKey : IDisposable
 
     public bool RegisterHotKey()
     {
+        if (TestCopy.IsActive)
+        {
+            // The hotkey belongs to the installed AutoType.
+            return true;
+        }
+
         bool result = false;
 
         App.Current.Dispatcher.Invoke(() =>
         {
-            result = WindowsDLLs.RegisterHotKey(IntPtr.Zero, ID, (uint)KeyModifiers, (uint)Key);
+            result = WindowsDLLs.RegisterHotKey(IntPtr.Zero, ID, (uint)RegisteredModifiers, (uint)Key);
             if (result)
             {
                 _hotKeyFilter = new ThreadMessageEventHandler(ComponentDispatcherThreadFilterMessage);
@@ -60,6 +71,11 @@ public sealed class WindowsHotKey : IDisposable
 
     public void Dispose()
     {
+        if (TestCopy.IsActive)
+        {
+            return;
+        }
+
         App.Current.Dispatcher.Invoke(() =>
         {
             WindowsDLLs.UnregisterHotKey(IntPtr.Zero, ID);

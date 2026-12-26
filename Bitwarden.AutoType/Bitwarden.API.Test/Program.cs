@@ -1,4 +1,4 @@
-﻿// See https://aka.ms/new-console-template for more information
+// See https://aka.ms/new-console-template for more information
 
 #pragma warning disable
 
@@ -38,7 +38,7 @@ void Test1()
     var masterKey = BitwardenCrypto.DeriveMasterKey(masterPassword, userName, iterations);
     var masterKeyBase64 = Convert.ToBase64String(masterKey);
     var masterPasswordHash1 = BitwardenCrypto.DeriveMasterPasswordHash(masterPassword, userName, iterations);
-    var masterPasswordHash2 = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, Encoding.ASCII.GetBytes(masterPassword));
+    var masterPasswordHash2 = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, masterPassword);
 
     var stretchedmasterkey = BitwardenCrypto.StretchKey(masterKey);
     var stretchedmasterkeyBase64 = Convert.ToBase64String(stretchedmasterkey);
@@ -79,7 +79,7 @@ BitwardenClientConfiguration LoadConfig()
 
 TokenResponse TestViaAPIKey(BitwardenClientConfiguration bitwardenClientConfiguration)
 {
-    var baseAddesss = bitwardenClientConfiguration.base_address;
+    var baseAddesss = bitwardenClientConfiguration.GetServerConnection();
     var email = bitwardenClientConfiguration.email;
 
     var clientID = bitwardenClientConfiguration.client_id;
@@ -94,7 +94,7 @@ TokenResponse TestViaAPIKey(BitwardenClientConfiguration bitwardenClientConfigur
 
 TokenResponse TestViaPasswordAndTOTP(BitwardenClientConfiguration bitwardenClientConfiguration)
 {
-    var baseAddesss = bitwardenClientConfiguration.base_address;
+    var baseAddesss = bitwardenClientConfiguration.GetServerConnection();
     var email = bitwardenClientConfiguration.email;
 
     var clientID = bitwardenClientConfiguration.client_id;
@@ -111,7 +111,7 @@ TokenResponse TestViaPasswordAndTOTP(BitwardenClientConfiguration bitwardenClien
     var masterPassword = GetPassword().ToUnsecureString();
     var masterKey = BitwardenCrypto.DeriveMasterKey(masterPassword, email, preLogin.KdfIterations);
     var masterKeyBase64 = Convert.ToBase64String(masterKey);
-    var masterPasswordHash = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, Encoding.ASCII.GetBytes(masterPassword));
+    var masterPasswordHash = BitwardenCrypto.DeriveMasterPasswordHashFromMasterKey(masterKey, masterPassword);
 
     // Three methods to get an access token
     // var accessToken = BitwardenProtocol.PostAccessTokenFromAPIKey(baseAddesss, clientID, clientSecret, deviceName, deviceIdentifier).GetAwaiter().GetResult();
@@ -130,7 +130,7 @@ TokenResponse TestViaPasswordAndTOTP(BitwardenClientConfiguration bitwardenClien
 
 TokenResponse TestViaRefreshToken(BitwardenClientConfiguration bitwardenClientConfiguration)
 {
-    var baseAddesss = bitwardenClientConfiguration.base_address;
+    var baseAddesss = bitwardenClientConfiguration.GetServerConnection();
     var email = bitwardenClientConfiguration.email;
 
     var refreshToken = bitwardenClientConfiguration.refresh_token;
@@ -153,9 +153,9 @@ void TestUseAccessToken(BitwardenClientConfiguration config, TokenResponse token
         //return accessToken;
 
         var bearerToken = tokenResponse!.access_token!;
-        ProfileResponse? profile = BitwardenProtocol.GetProfile(config!.base_address!, bearerToken).GetAwaiter().GetResult();
+        ProfileResponse? profile = BitwardenProtocol.GetProfile(config!.GetServerConnection(), bearerToken).GetAwaiter().GetResult();
 
-        SyncResponse? syncResponse = BitwardenProtocol.GetSync(config!.base_address!, bearerToken).GetAwaiter().GetResult();
+        SyncResponse? syncResponse = BitwardenProtocol.GetSync(config!.GetServerConnection(), bearerToken).GetAwaiter().GetResult();
 
         if (syncResponse != null)
         {
@@ -191,9 +191,9 @@ void TestUseAccessTokenPasswordFromConfig(BitwardenClientConfiguration config, T
         //return accessToken;
 
         var bearerToken = tokenResponse!.access_token!;
-        ProfileResponse? profile = BitwardenProtocol.GetProfile(config!.base_address!, bearerToken).GetAwaiter().GetResult();
+        ProfileResponse? profile = BitwardenProtocol.GetProfile(config!.GetServerConnection(), bearerToken).GetAwaiter().GetResult();
 
-        SyncResponse? syncResponse = BitwardenProtocol.GetSync(config!.base_address!, bearerToken).GetAwaiter().GetResult();
+        SyncResponse? syncResponse = BitwardenProtocol.GetSync(config!.GetServerConnection(), bearerToken).GetAwaiter().GetResult();
 
         if (syncResponse != null)
         {

@@ -3,60 +3,48 @@ using Refit;
 
 namespace Bitwarden.Core.API;
 
-/// <summary>
-/// Factory for creating Refit-based IBitwardenApi instances.
-/// Handles dynamic base URL configuration and SSL certificate bypass for self-hosted servers.
-/// </summary>
+/// <summary>Creates the HTTP client for a server. This is the one place that decides whether a server may be talked to.</summary>
 public static class BitwardenApiFactory
 {
     private static readonly object _lock = new();
-    private static string? _currentBaseAddress;
-    private static bool _currentAllowInvalidCertificates;
+    private static ServerConnection? _currentServer;
     private static IBitwardenApi? _cachedApi;
 
     /// <summary>
-    /// Gets or creates an IBitwardenApi instance for the specified base address.
-    /// The instance is cached and reused if the base address and SSL settings haven't changed.
+    /// Returns the client for this server. It is reused until the server, or what the user decided about it, changes.
     /// </summary>
-    /// <param name="baseAddress">The base URL of the Bitwarden server (e.g., "https://vault.bitwarden.com")</param>
-    /// <param name="allowInvalidCertificates">Whether to allow invalid/self-signed SSL certificates (default: true)</param>
-    /// <returns>A configured IBitwardenApi instance</returns>
-    public static IBitwardenApi GetApi(string baseAddress, bool allowInvalidCertificates = true)
+    /// <exception cref="BitwardenRequestException">Nothing may be sent to this address.</exception>
+    public static IBitwardenApi GetApi(ServerConnection server)
     {
         lock (_lock)
         {
-            if (_currentBaseAddress != baseAddress || _currentAllowInvalidCertificates != allowInvalidCertificates || _cachedApi == null)
+            if (_cachedApi is null || _currentServer != server)
             {
-                _currentBaseAddress = baseAddress;
-                _currentAllowInvalidCertificates = allowInvalidCertificates;
-                _cachedApi = CreateApi(baseAddress, allowInvalidCertificates);
+                _cachedApi = CreateApi(server);
+                _currentServer = server;
             }
+
             return _cachedApi;
         }
     }
 
-    /// <summary>
-    /// Creates a new IBitwardenApi instance with the specified base address.
-    /// Optionally configures SSL bypass for self-hosted servers with self-signed certificates.
-    /// </summary>
-    private static IBitwardenApi CreateApi(string baseAddress, bool allowInvalidCertificates)
+    private static IBitwardenApi CreateApi(ServerConnection server)
     {
+        var address = server.GetUsableAddress();
         var handler = new HttpClientHandler
         {
-            ClientCertificateOptions = ClientCertificateOption.Manual
-        };
+            ClientCertificateOptions = ClientCertificateOption.Manual,
+            ServerCertificateCustomValidationCallback = (request, certificate, _, errors) =>
+                server.AcceptCertificate(request.RequestUri, certificate, errors),
 
-        if (allowInvalidCertificates)
-        {
-            // SECURITY NOTE: Certificate validation is bypassed to support self-hosted Bitwarden
-            // instances with self-signed certificates. This means SSL/TLS connections won't be
-            // fully validated. Only use this with Bitwarden servers you trust.
-            handler.ServerCertificateCustomValidationCallback = (httpRequestMessage, cert, certChain, policyErrors) => true;
-        }
+            // .NET never follows a redirect from https to http, and AcceptCertificate stops one to another server. From
+            // http nothing would stop it.
+            AllowAutoRedirect = address.Scheme == Uri.UriSchemeHttps,
+        };
 
         var httpClient = new HttpClient(handler)
         {
-            BaseAddress = new Uri(baseAddress)
+            BaseAddress = address
         };
         BitwardenClientIdentity.ApplyTo(httpClient.DefaultRequestHeaders);
 
@@ -70,18 +58,5 @@ public static class BitwardenApiFactory
         };
 
         return RestService.For<IBitwardenApi>(httpClient, settings);
-    }
-
-    /// <summary>
-    /// Clears the cached API instance, forcing a new one to be created on next request.
-    /// </summary>
-    public static void ClearCache()
-    {
-        lock (_lock)
-        {
-            _currentBaseAddress = null;
-            _currentAllowInvalidCertificates = false;
-            _cachedApi = null;
-        }
     }
 }

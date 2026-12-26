@@ -1,9 +1,9 @@
-﻿using System;
-using System.Diagnostics;
+using System;
 using System.Threading.Tasks;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.AutoType.Desktop.Services;
+using Bitwarden.Core.API;
 using Bitwarden.Utilities;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,15 +11,38 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.AutoType.Desktop;
 
-[INotifyPropertyChanged]
-public partial class SettingsControlViewModel
+public partial class SettingsControlViewModel : ObservableObject
 {
+    public const string FillIn = "Fill in all the fields.";
+
     private readonly ILogger<SettingsControlViewModel>? _logger;
-    private string? _savedBaseAddress;
-    private string? _savedEmail;
 
     [ObservableProperty]
     private BitwardenClientConfiguration? _bitwardenClientConfiguration;
+
+    /// <summary>The address as it stands in the text box. Nothing uses it before it is saved.</summary>
+    [ObservableProperty]
+    private string? _baseAddress;
+
+    /// <summary>The email as it stands in the text box. Nothing uses it before it is saved.</summary>
+    [ObservableProperty]
+    private string? _email;
+
+    /// <summary>What the user has to decide about the server. Null when there is nothing.</summary>
+    [ObservableProperty]
+    private ServerQuestionInfo? _question;
+
+    [ObservableProperty]
+    private bool _isQuestionVisible;
+
+    /// <summary>That of the certificate that the user accepted for this server. Null when there is none.</summary>
+    [ObservableProperty]
+    private string? _trustedFingerprint;
+
+    private readonly object _questionLock = new();
+    private ServerQuestion? _openQuestion;
+    private ServerQuestion? _signInQuestion;
+    private ServerQuestion? _declinedQuestion;
 
     [ObservableProperty]
     private string? _totp;
@@ -37,25 +60,10 @@ public partial class SettingsControlViewModel
     private AuthorizationInputMode _authorizationInputMode;
 
     [ObservableProperty]
-    private bool _isAuthorizationInputVisible;
-
-    [ObservableProperty]
-    private bool _isApiKeyInputVisible;
-
-    [ObservableProperty]
-    private bool _isPasswordInputVisible;
-
-    [ObservableProperty]
     private bool _canStartAuthorization;
 
     [ObservableProperty]
     private bool _canClearStoredAuthorization;
-
-    [ObservableProperty]
-    private string _authorizationStatusText = "Status: Not authorized";
-
-    [ObservableProperty]
-    private string _authorizationMethodText = "Authorization path: Not set";
 
     [ObservableProperty]
     private string _authorizationDetailText = "Save your account settings before authorizing this device.";
@@ -66,25 +74,12 @@ public partial class SettingsControlViewModel
 
     private string? _authorizationFailure;
 
+    /// <summary>Why the last sign-in or sign-out did not work, or null.</summary>
+    public string? Failure => _authorizationFailure;
+
     private readonly Action<BitwardenClientConfiguration>? _save;
     private readonly BitwardenService? _bitwardenService;
     private readonly StateController<AutoTypeConfigurationStates> _state;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="SettingsControlViewModel"/> class.
-    ///
-    /// This is only for WPF
-    ///
-    /// </summary>
-    public SettingsControlViewModel()
-    {
-        _logger = null;
-        _bitwardenClientConfiguration = default;
-        _save = default;
-        _bitwardenService = default;
-        _state = new StateController<AutoTypeConfigurationStates>();
-        AuthorizationInputMode = AuthorizationInputMode.None;
-    }
 
     public SettingsControlViewModel(ILogger<SettingsControlViewModel> logger,
         BitwardenClientConfiguration bitwardenClientConfiguration,
@@ -99,40 +94,114 @@ public partial class SettingsControlViewModel
         _state = state;
         _syncStatus = bitwardenService.Status;
         _bitwardenService.StatusChanged += (_, status) => SyncStatus = status;
-        CaptureSavedSettingsBaseline(bitwardenClientConfiguration);
+        _baseAddress = bitwardenClientConfiguration.base_address;
+        _email = bitwardenClientConfiguration.email;
         RefreshAuthorizationState();
     }
+
+    partial void OnBaseAddressChanged(string? value) => RefreshAuthorizationState();
+
+    partial void OnEmailChanged(string? value) => RefreshAuthorizationState();
 
     partial void OnSyncStatusChanged(SyncStatus value)
     {
         RefreshAuthorizationState();
     }
 
-    partial void OnAuthorizationInputModeChanged(AuthorizationInputMode value)
-    {
-        IsApiKeyInputVisible = value == AuthorizationInputMode.ApiKey;
-        IsPasswordInputVisible = value == AuthorizationInputMode.Password;
-        IsAuthorizationInputVisible = value != AuthorizationInputMode.None;
-    }
+    /// <summary>Whether signing out deletes files that nobody could read.</summary>
+    public bool HasUnreadableFiles => _bitwardenService?.HasUnreadableFiles == true;
 
-    private void CaptureSavedSettingsBaseline(BitwardenClientConfiguration bitwardenClientConfiguration)
-    {
-        _savedBaseAddress = bitwardenClientConfiguration.base_address;
-        _savedEmail = bitwardenClientConfiguration.email;
-    }
+    private bool HasUnsavedAccount => BitwardenClientConfiguration is not null
+        && (BaseAddress != BitwardenClientConfiguration.base_address || Email != BitwardenClientConfiguration.email);
 
     private void RefreshAuthorizationState()
     {
-        var snapshot = AuthorizationStateHelper.GetSnapshot(BitwardenClientConfiguration, SyncStatus);
-        AuthorizationStatusText = snapshot.StatusText;
-        AuthorizationMethodText = snapshot.MethodText;
-        AuthorizationDetailText = _authorizationFailure ?? snapshot.DetailText;
-        CanStartAuthorization = BitwardenClientConfiguration?.HasSavedSettings() == true;
+        AuthorizationDetailText = _authorizationFailure ?? AuthorizationStateHelper.GetDetail(BitwardenClientConfiguration, SyncStatus);
+        CanStartAuthorization = BitwardenClientConfiguration?.HasSavedSettings() == true && !HasUnsavedAccount;
         CanClearStoredAuthorization = BitwardenClientConfiguration is not null
             && (!BitwardenClientConfiguration.encryption_key.IsNullOrEmpty()
                 || BitwardenClientConfiguration.HasStoredAuthorizationMaterial()
+                || BitwardenClientConfiguration.RefusesOtherCertificates(BitwardenClientConfiguration.windows_trusted_server)
                 || !string.IsNullOrWhiteSpace(BitwardenClientConfiguration.authorization_method)
-                || BitwardenClientConfiguration.authorization_invalidated);
+                || BitwardenClientConfiguration.authorization_invalidated
+                || _bitwardenService?.HasOldSettings == true);
+
+        var server = BitwardenClientConfiguration?.GetServerConnection();
+        ShowQuestion(_signInQuestion ?? SyncStatus.Question ?? server?.GetPlainHttpQuestion());
+        TrustedFingerprint = server?.TrustedCertificate is { } trusted ? ServerQuestionText.FormatFingerprint(trusted.Sha256) : null;
+    }
+
+    /// <summary>
+    /// A question that is shown stays until it is answered, whatever a later attempt meets, so that the answer is about
+    /// what the user has read. Only a connection that works makes it pointless.
+    /// </summary>
+    private void ShowQuestion(ServerQuestion? question)
+    {
+        lock (_questionLock)
+        {
+            // Since then Windows trusted the server.
+            var isTooLate = _openQuestion is CertificateQuestion { Certificate.Server: var server }
+                && BitwardenClientConfiguration?.RefusesOtherCertificates(server) == true;
+            if (_openQuestion is not null && !isTooLate && (SyncStatus.State != SyncState.Connected || _signInQuestion is not null))
+            {
+                return;
+            }
+
+            if (isTooLate)
+            {
+                _signInQuestion = null;
+                question = SyncStatus.Question;
+            }
+
+            _openQuestion = question == _declinedQuestion ? null : question;
+            Question = _openQuestion is null ? null : ServerQuestionText.Describe(_openQuestion, DateTimeOffset.Now);
+            IsQuestionVisible = Question is not null;
+        }
+    }
+
+    /// <summary>Takes the question away, because it was answered or the account changed.</summary>
+    private ServerQuestion? TakeQuestion()
+    {
+        lock (_questionLock)
+        {
+            var question = _openQuestion;
+            _openQuestion = null;
+            _signInQuestion = null;
+            return question;
+        }
+    }
+
+    [RelayCommand]
+    public void AcceptQuestion()
+    {
+        if (_bitwardenService is null || TakeQuestion() is not { } question)
+        {
+            return;
+        }
+
+        _declinedQuestion = null;
+        _authorizationFailure = AuthorizationInputMode == AuthorizationInputMode.None
+            ? null
+            : "Your answer is saved. Confirm the authorization again to continue.";
+        _bitwardenService.Accept(question);
+        SyncStatus = _bitwardenService.Status;
+        RefreshAuthorizationState();
+    }
+
+    /// <summary>Hides the question. It comes back with the next save, sign-in or start, and nothing is sent until then.</summary>
+    [RelayCommand]
+    public void DeclineQuestion()
+    {
+        _declinedQuestion = TakeQuestion();
+        ClearEphemeralAuthorizationInputs();
+        RefreshAuthorizationState();
+    }
+
+    [RelayCommand]
+    public void ForgetTrustedCertificate()
+    {
+        _bitwardenService?.ForgetTrustedCertificate();
+        RefreshAuthorizationState();
     }
 
     private void ClearEphemeralAuthorizationInputs()
@@ -151,23 +220,6 @@ public partial class SettingsControlViewModel
     }
 
     [RelayCommand]
-    public void OpenStartupAppsSettings()
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "ms-settings:startupapps",
-                UseShellExecute = true
-            });
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogError(ex, "Unable to open Windows Startup Apps settings.");
-        }
-    }
-
-    [RelayCommand]
     public void SaveSettings()
     {
         if (BitwardenClientConfiguration == null)
@@ -175,23 +227,18 @@ public partial class SettingsControlViewModel
             return;
         }
 
-        var accountChanged = !string.Equals(_savedBaseAddress, BitwardenClientConfiguration.base_address, StringComparison.Ordinal)
-            || !string.Equals(_savedEmail, BitwardenClientConfiguration.email, StringComparison.OrdinalIgnoreCase);
-
-        if (accountChanged)
-        {
-            _bitwardenService?.InvalidateStoredAuthorization("Account settings changed. Re-authorize this device to continue.");
-        }
-
-        if (!accountChanged)
-        {
-            UpdateConfiguredState();
-            _save?.Invoke(BitwardenClientConfiguration);
-            _bitwardenService?.OnSettingsChanged();
-        }
-
         _authorizationFailure = null;
-        CaptureSavedSettingsBaseline(BitwardenClientConfiguration);
+        TakeQuestion();
+        _declinedQuestion = null;
+        BaseAddress = BaseAddress?.Trim();
+        Email = Email?.Trim();
+        if (_bitwardenService?.SaveAccount(BaseAddress, Email) == true)
+        {
+            // What stands in the fields was meant for the account before.
+            AuthorizationInputMode = AuthorizationInputMode.None;
+            ClearEphemeralAuthorizationInputs();
+        }
+
         RefreshAuthorizationState();
     }
 
@@ -214,6 +261,12 @@ public partial class SettingsControlViewModel
     {
         AuthorizationInputMode = AuthorizationInputMode.None;
         _authorizationFailure = null;
+        if (SyncStatus.Question is null)
+        {
+            // Without this sign-in there is nothing to decide. Otherwise the saved one still waits for the answer.
+            TakeQuestion();
+        }
+
         ClearEphemeralAuthorizationInputs();
         RefreshAuthorizationState();
     }
@@ -226,8 +279,17 @@ public partial class SettingsControlViewModel
             return;
         }
 
+        if (HasUnsavedAccount)
+        {
+            _authorizationFailure = "Save your account settings before authorizing this device.";
+            RefreshAuthorizationState();
+            return;
+        }
+
         var success = false;
         _authorizationFailure = null;
+        _signInQuestion = null;
+        _declinedQuestion = null;
         try
         {
             success = AuthorizationInputMode switch
@@ -242,16 +304,24 @@ public partial class SettingsControlViewModel
 
             if (!success)
             {
-                _authorizationFailure = "Fill in all the fields to authorize this device.";
+                _authorizationFailure = FillIn;
             }
         }
         catch (Exception e)
         {
-            _authorizationFailure = SyncFailureText.Describe(e);
+            var failure = e as BitwardenRequestException;
+            _authorizationFailure = SyncFailureText.GetAdvice(failure?.Kind) is { } advice
+                ? $"{SyncFailureText.Describe(e)}\n\n{advice}"
+                : SyncFailureText.Describe(e);
+            _signInQuestion = failure?.Question;
         }
 
-        ClearEphemeralAuthorizationInputs();
-        CaptureSavedSettingsBaseline(BitwardenClientConfiguration);
+        if (_signInQuestion is null)
+        {
+            // With an open question nothing was sent, and the user will want to go on after the answer.
+            ClearEphemeralAuthorizationInputs();
+        }
+
         RefreshAuthorizationState();
 
         if (success)
@@ -271,9 +341,10 @@ public partial class SettingsControlViewModel
             return;
         }
 
+        string? problem = null;
         if (_bitwardenService != null)
         {
-            _bitwardenService.ClearStoredAuthorization(clearApiCredentials: true);
+            problem = _bitwardenService.ClearStoredAuthorization(clearApiCredentials: true);
         }
         else
         {
@@ -283,7 +354,8 @@ public partial class SettingsControlViewModel
         }
 
         AuthorizationInputMode = AuthorizationInputMode.None;
-        _authorizationFailure = null;
+        _authorizationFailure = problem;
+        TakeQuestion();
         ClearEphemeralAuthorizationInputs();
         RefreshAuthorizationState();
     }

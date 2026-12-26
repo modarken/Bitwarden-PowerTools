@@ -1,6 +1,6 @@
-# Building and Releasing Bitwarden AutoType
+# Building and Releasing VaultHand
 
-This document explains how to build, test, and release the Bitwarden AutoType application.
+This document explains how to build, test, and release VaultHand. Up to version 1.4.1 its name was Bitwarden AutoType, and the project, the package id and the folders still have it: installed copies find updates and settings by them, so they must not change.
 
 ## Recommended Workflow
 
@@ -71,10 +71,7 @@ Use this to build and test the installer on your local machine before releasing 
 
 ### Prerequisites
 
-Install Velopack CLI (one-time setup):
-```powershell
-dotnet tool install -g vpk
-```
+Nothing to install by hand: the script gets the Velopack CLI in the version that `.config/dotnet-tools.json` names. Keep that version the same as the `Velopack` package in the project file.
 
 ### Build the Release
 
@@ -106,9 +103,9 @@ Files are created in `.\releases\` folder:
 
 ```
 releases/
-├── Bitwarden.AutoType-win-Setup.exe          ← Main installer (distribute this)
+├── VaultHand-Setup.exe                      ← Main installer (distribute this)
 ├── Bitwarden.AutoType-1.3.3-full.nupkg       ← Update package
-├── Bitwarden.AutoType-win-Portable.zip       ← Portable version
+├── VaultHand-Portable.zip                   ← Portable version
 ├── RELEASES                                   ← Version manifest
 ├── releases.win.json                          ← Release metadata
 └── assets.win.json                            ← Asset metadata
@@ -118,15 +115,14 @@ releases/
 
 1. Install the build:
    ```powershell
-   .\releases\Bitwarden.AutoType-win-Setup.exe
+   .\releases\VaultHand-Setup.exe
    ```
 
 2. Test the application thoroughly:
-   - Check basic functionality
-   - Test auto-type with normal windows
-   - Test elevation detection with protected windows
-   - Verify settings persist
-   - Test system tray menu
+   - Press the hotkey in a new program, pick a login, and press it again
+   - Press it in a window with administrator rights
+   - Restart Windows: the settings and the remembered programs are still there
+   - Open the window and the menu at the clock
 
 3. Uninstall when done testing:
    - Via Windows Settings → Apps
@@ -260,8 +256,10 @@ dotnet publish Bitwarden.AutoType\Bitwarden.AutoType.Desktop\Bitwarden.AutoType.
   --output ./publish
 
 # 2. Package with Velopack
-vpk pack `
+dotnet tool restore
+dotnet vpk pack `
   --packId "Bitwarden.AutoType" `
+  --packTitle "VaultHand" `
    --packVersion "1.3.3" `
   --packDir "./publish" `
   --mainExe "Bitwarden.AutoType.Desktop.exe" `
@@ -278,21 +276,21 @@ vpk pack `
 ### For End Users
 
 **New Installation:**
-1. Download `Bitwarden.AutoType-win-Setup.exe` from GitHub Releases
+1. Download `VaultHand-Setup.exe` from GitHub Releases
 2. Run the installer
 3. Application installs to: `%LocalAppData%\Bitwarden.AutoType\`
 4. Shortcuts created in Start Menu and Startup folder
 
 **Updates:**
-- The app does not check for updates by itself
-- The user starts it: right-click tray icon → "Check for Updates..."
+- The app looks for a new version once a day and says so. This can be turned off
+- It loads and installs nothing before the user clicks, on the page **About and updates**
 - Update source: GitHub Releases at `modarken/Bitwarden-PowerTools`
 
 ### How Updates Work
 
-1. The user chooses "Check for Updates...", and `UpdateService.cs` looks for a newer version in GitHub Releases
-2. If there is one, the app asks before it downloads the `.nupkg` package
-3. The app asks before it restarts
+1. `UpdateService.cs` looks for a newer version in GitHub Releases, once a day or when the user chooses **Look now**
+2. The `.nupkg` package is downloaded after a click
+3. The app restarts after another click
 4. Velopack applies the update and starts the application again
 5. Delta updates minimize download size
 
@@ -302,9 +300,9 @@ vpk pack `
 
 ### Build Fails - "vpk command not found"
 
-Install Velopack CLI:
+Get the Velopack CLI from the repository root, and call it as `dotnet vpk`:
 ```powershell
-dotnet tool install -g vpk
+dotnet tool restore
 ```
 
 ### Build Fails - .NET SDK not found
@@ -349,6 +347,7 @@ Install .NET 11.0 SDK:
 ### Release Checklist
 
 - [ ] Code builds successfully (`dotnet build`)
+- [ ] All tests pass (`dotnet test`); the local release build stops when one fails
 - [ ] Local release build works (`.\scripts\Build-Release.ps1 -Version "1.3.3" -Install`)
 - [ ] Test installer on clean machine (optional but recommended)
 - [ ] Confirm version has not been used before as a release tag or installed update-test build

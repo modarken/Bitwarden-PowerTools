@@ -1,13 +1,14 @@
 using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Text;
+using System.Text.Json;
+using System.Web;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.AutoType.Desktop.Services;
 using Bitwarden.Core.API;
 using Bitwarden.Utilities;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Bitwarden.AutoType.Desktop.Tests;
@@ -19,7 +20,7 @@ public sealed class BitwardenServiceSyncTests : IDisposable
     private const string RevisionDate = "/api/accounts/revision-date";
     private const string Sync = "/api/sync";
 
-    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
+    private readonly TestClock _clock = new(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
     private readonly LoopbackServer _server;
     private readonly Dictionary<string, Reply> _replies;
     private readonly BitwardenClientConfiguration _configuration;
@@ -177,6 +178,124 @@ public sealed class BitwardenServiceSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task RenewedRefreshTokenIsUsedNextTimeAndAfterARestart()
+    {
+        _configuration.refresh_token = "REFRESH-1";
+        string? file = null;
+        using var service = CreateService(_configuration, c => file = JsonSerializer.Serialize(c, HostBuilderExtensions.SerializerOptions));
+
+        // The access token is withdrawn at once, so the same sync renews it twice.
+        _replies[Token] = new Reply(200, CreateToken("REFRESH-2"));
+        _replies[RevisionDate] = new Reply(401, "");
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+        Assert.Equal(["REFRESH-1", "REFRESH-2"], SentRefreshTokens());
+
+        Assert.DoesNotContain("REFRESH", file);
+
+        _replies[RevisionDate] = new Reply(200, "1767268800000");
+        using var afterRestart = CreateService(JsonSerializer.Deserialize<BitwardenClientConfiguration>(file!, HostBuilderExtensions.SerializerOptions)!, _ => { });
+        await afterRestart.SyncNowAsync();
+        Assert.Equal(["REFRESH-1", "REFRESH-2", "REFRESH-2"], SentRefreshTokens());
+    }
+
+    [Fact]
+    public async Task RenewedRefreshTokenThatCouldNotBeSavedIsSavedAtTheNextSync()
+    {
+        _configuration.refresh_token = "REFRESH-1";
+        var (isInUse, saved) = (true, new List<string?>());
+        using var service = CreateService(_configuration, c =>
+        {
+            if (isInUse && c.refresh_token == "REFRESH-2")
+            {
+                throw new IOException("secret");
+            }
+
+            saved.Add(c.refresh_token);
+        });
+        _replies[Token] = new Reply(200, CreateToken("REFRESH-2"));
+
+        await service.SyncNowAsync();
+        await service.SyncNowAsync();
+
+        Assert.Equal(SyncState.Connected, service.Status.State);
+        Assert.DoesNotContain("REFRESH-2", saved);
+        Assert.Contains(_logger.Lines, line => line.Contains("could not be saved: IOException"));
+        Assert.DoesNotContain(_logger.Lines, line => line.Contains("secret") || line.Contains("REFRESH"));
+
+        isInUse = false;
+        await service.SyncNowAsync();
+        await service.SyncNowAsync();
+
+        Assert.Equal("REFRESH-2", Assert.Single(saved, token => token == "REFRESH-2"));
+        Assert.Equal(["REFRESH-1"], SentRefreshTokens());
+    }
+
+    [Fact]
+    public async Task AnswerWithoutARefreshTokenKeepsTheOldOne()
+    {
+        _configuration.refresh_token = "REFRESH-1";
+
+        await _service.SyncNowAsync();
+
+        Assert.Equal("REFRESH-1", _configuration.refresh_token);
+    }
+
+    [Fact]
+    public async Task RenewedRefreshTokenOfAnEarlierSignInIsNotStored()
+    {
+        _configuration.refresh_token = "REFRESH-1";
+        _server.Answer = r =>
+        {
+            if (r.Path == Token)
+            {
+                // The user clears the authorization while the server answers.
+                _service.ClearStoredAuthorization(clearApiCredentials: true);
+                return new Reply(200, CreateToken("REFRESH-2"));
+            }
+
+            return _replies[r.Path];
+        };
+
+        await Record.ExceptionAsync(() => _service.SyncNowAsync());
+
+        Assert.Equal(1, _server.CountOf(Token));
+        Assert.True(string.IsNullOrEmpty(_configuration.refresh_token));
+    }
+
+    [Fact]
+    public async Task FaultOfOneReceiverDoesNotReachTheOthers()
+    {
+        var updates = 0;
+        _service.RegisterOnDatabaseUpdated(_ => throw new InvalidOperationException("secret"));
+        _service.RegisterOnDatabaseUpdated(_ => updates++);
+
+        await _service.SyncNowAsync();
+
+        Assert.Equal((SyncState.Connected, 1), (_service.Status.State, updates));
+        Assert.Contains(_logger.Lines, line => line.Contains("InvalidOperationException"));
+        Assert.DoesNotContain(_logger.Lines, line => line.Contains("secret"));
+    }
+
+    [Theory]
+    [InlineData(200, 15 * 60)]
+    [InlineData(503, 5)]
+    public async Task NextAttemptIsPlannedEvenWhenAListenerFails(int status, int seconds)
+    {
+        _replies[RevisionDate] = _replies[RevisionDate] with { Status = status };
+        _service.StatusChanged += (_, _) => throw new InvalidOperationException();
+        await _service.StartAsync(default);
+        await WaitUntil(() => _server.CountOf(RevisionDate) == 1);
+        await Task.Delay(200);
+        Assert.Equal(1, _server.CountOf(RevisionDate));
+
+        _clock.Advance(TimeSpan.FromSeconds(seconds - 1));
+        await Task.Delay(100);
+        Assert.Equal(1, _server.CountOf(RevisionDate));
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await WaitUntil(() => _server.CountOf(RevisionDate) == 2);
+    }
+
+    [Fact]
     public async Task AccountThatMovedToV2AfterTheSignInIsNotRead()
     {
         _replies[Sync] = new Reply(200, """{"ciphers":[],"profile":{"privateKey":"7.new-format"}}""");
@@ -228,12 +347,63 @@ public sealed class BitwardenServiceSyncTests : IDisposable
         Assert.DoesNotContain("the-client-secret", log);
     }
 
-    private static string CreateToken()
+    [Theory]
+    [InlineData(-60)]
+    [InlineData(60)]
+    public async Task ChangingTheClockOnTheWallDoesNotMoveTheNextSync(int days)
+    {
+        await _service.StartAsync(default);
+        await WaitUntil(() => _service.Status.State == SyncState.Connected);
+
+        _clock.SetWallClock(TimeSpan.FromDays(days));
+        await AdvanceInSteps(TimeSpan.FromMinutes(14));
+        Assert.Equal(1, _server.CountOf(RevisionDate));
+
+        await AdvanceInSteps(TimeSpan.FromMinutes(1));
+        await WaitUntil(() => _server.CountOf(RevisionDate) == 2);
+    }
+
+    [Fact]
+    public async Task TimeInWhichThePcSleptCounts()
+    {
+        await _service.StartAsync(default);
+        await WaitUntil(() => _service.Status.State == SyncState.Connected);
+
+        _clock.Sleep(TimeSpan.FromHours(8));
+        await AdvanceInSteps(TimeSpan.FromSeconds(30));
+
+        await WaitUntil(() => _server.CountOf(RevisionDate) == 2);
+    }
+
+    private BitwardenService CreateService(BitwardenClientConfiguration configuration, Action<BitwardenClientConfiguration> save)
+    {
+        var state = new StateController<AutoTypeConfigurationStates>();
+        state.SetState(AutoTypeConfigurationStates.Configured);
+        return new BitwardenService(_logger, configuration, save, state, _clock);
+    }
+
+    private string[] SentRefreshTokens()
+    {
+        return [.. _server.Requests.Where(r => r.Path == Token).Select(r => HttpUtility.ParseQueryString(r.Body)["refresh_token"] ?? "")];
+    }
+
+    private async Task AdvanceInSteps(TimeSpan time)
+    {
+        for (var passed = TimeSpan.Zero; passed < time; passed += TimeSpan.FromSeconds(30))
+        {
+            _clock.Advance(TimeSpan.FromSeconds(30));
+            await Task.Delay(10);
+        }
+
+        await Task.Delay(50);
+    }
+
+    private static string CreateToken(string? refreshToken = null)
     {
         var expires = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
         var parts = new[] { """{"alg":"none"}""", $$"""{"exp":{{expires}}}""", "signature" };
         var token = string.Join('.', parts.Select(p => Base64Url.EncodeToString(Encoding.UTF8.GetBytes(p))));
-        return $$"""{"access_token":"{{token}}","expires_in":7200,"token_type":"Bearer"}""";
+        return $$"""{"access_token":"{{token}}","refresh_token":"{{refreshToken}}","expires_in":7200,"token_type":"Bearer"}""";
     }
 
     private static async Task WaitUntil(Func<bool> condition)

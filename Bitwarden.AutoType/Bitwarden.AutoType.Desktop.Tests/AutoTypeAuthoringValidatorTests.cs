@@ -32,18 +32,16 @@ public class AutoTypeAuthoringValidatorTests
         var result = AutoTypeAuthoringValidator.ValidateSequence("{USERNAME}{TAB}{PASSWORD}{ENTER}");
 
         Assert.True(result.IsValid);
-        Assert.False(result.HasWarnings);
         Assert.Equal("Sequence looks valid.", result.Summary);
     }
 
     [Fact]
-    public void UnknownSequenceTokenProducesWarning()
+    public void UnknownSequenceTokenIsNamed()
     {
         var result = AutoTypeAuthoringValidator.ValidateSequence("{USERNAME}{PASSWRD}{ENTER}");
 
-        Assert.True(result.IsValid);
-        Assert.True(result.HasWarnings);
-        Assert.Contains(result.Warnings, message => message.Contains("{PASSWRD}"));
+        Assert.False(result.IsValid);
+        Assert.Contains("{PASSWRD}", result.Summary);
     }
 
     [Fact]
@@ -52,7 +50,6 @@ public class AutoTypeAuthoringValidatorTests
         var result = AutoTypeAuthoringValidator.ValidateSequence("{CUSTOM:pin}{TAB}{PASSWORD}");
 
         Assert.True(result.IsValid);
-        Assert.False(result.HasWarnings);
     }
 
     [Fact]

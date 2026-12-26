@@ -27,17 +27,20 @@ public enum SyncState
 /// <param name="NextAttempt">When the app tries again by itself. Null when it does not.</param>
 /// <param name="LastSuccess">When the server last answered as it should.</param>
 /// <param name="ConsecutiveFailures">Failed attempts since then.</param>
+/// <param name="Question">What the user has to decide before anything is sent.</param>
 public sealed record SyncStatus(
     SyncState State,
     BitwardenFailureKind? Reason = null,
     string? Message = null,
     DateTimeOffset? NextAttempt = null,
     DateTimeOffset? LastSuccess = null,
-    int ConsecutiveFailures = 0)
+    int ConsecutiveFailures = 0,
+    ServerQuestion? Question = null)
 {
     /// <summary>
     /// True when the user should see <see cref="Message"/>. The first two passing faults stay quiet, because a PC that
-    /// just woke up often has no network for some seconds.
+    /// just woke up often has no network for some seconds. A question does not wait.
     /// </summary>
-    public bool NeedsAttention => State == SyncState.Stopped || (State == SyncState.Retrying && ConsecutiveFailures >= 3);
+    public bool NeedsAttention => State == SyncState.Stopped || Question is not null
+        || (State == SyncState.Retrying && ConsecutiveFailures >= 3);
 }

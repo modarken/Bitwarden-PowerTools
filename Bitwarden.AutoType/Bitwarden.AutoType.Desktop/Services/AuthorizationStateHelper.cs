@@ -18,12 +18,6 @@ public enum AuthorizationInputMode
     Password,
 }
 
-public sealed record AuthorizationStateSnapshot(
-    AuthorizationStatus Status,
-    string StatusText,
-    string MethodText,
-    string DetailText);
-
 public static class AuthorizationMethodKinds
 {
     public const string ApiKey = "ApiKey";
@@ -32,24 +26,17 @@ public static class AuthorizationMethodKinds
 
 public static class AuthorizationStateHelper
 {
-    public static AuthorizationStateSnapshot GetSnapshot(BitwardenClientConfiguration? configuration, SyncStatus? syncStatus = null)
+    /// <summary>One or two sentences about the sign-in.</summary>
+    public static string GetDetail(BitwardenClientConfiguration? configuration, SyncStatus? syncStatus = null)
     {
         var status = GetStatus(configuration);
         if (status == AuthorizationStatus.Authorized && syncStatus is { NeedsAttention: true, Message: { } reason })
         {
             // Stored authorization alone does not mean that the server still accepts it.
-            return new AuthorizationStateSnapshot(
-                status,
-                syncStatus.State == SyncState.Stopped ? "Status: Sign-in stopped" : "Status: Not connected, trying again",
-                GetMethodText(configuration),
-                reason);
+            return SyncFailureText.GetAdvice(syncStatus.Reason) is { } advice ? $"{reason}\n\n{advice}" : reason;
         }
 
-        return new AuthorizationStateSnapshot(
-            status,
-            GetStatusText(status),
-            GetMethodText(configuration),
-            GetDetailText(configuration, status));
+        return GetDetailText(configuration, status);
     }
 
     public static AuthorizationStatus GetStatus(BitwardenClientConfiguration? configuration)
@@ -168,9 +155,11 @@ public static class AuthorizationStateHelper
 
         configuration.authorization_invalidated = false;
         configuration.authorization_invalidated_reason = null;
-        ClearKdfMetadata(configuration);
+
+        // The key setting stays. It is no secret, and without it a server could ask for a weaker one unnoticed.
     }
 
+    /// <summary>Removes everything that belongs to one account on one server, the API key too.</summary>
     public static void InvalidateStoredAuthorization(BitwardenClientConfiguration configuration, string reason)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -180,6 +169,8 @@ public static class AuthorizationStateHelper
 
         configuration.encryption_key = null;
         configuration.refresh_token = null;
+        configuration.client_id = null;
+        configuration.client_secret = null;
         configuration.authorization_method = method;
         configuration.authorization_invalidated = true;
         configuration.authorization_invalidated_reason = reason;
@@ -192,26 +183,6 @@ public static class AuthorizationStateHelper
         configuration.last_known_kdf_iterations = null;
         configuration.last_known_kdf_memory = null;
         configuration.last_known_kdf_parallelism = null;
-    }
-
-    private static string GetStatusText(AuthorizationStatus status)
-    {
-        return status switch
-        {
-            AuthorizationStatus.Authorized => "Status: Authorized",
-            AuthorizationStatus.ReauthorizationRequired => "Status: Re-authorization required",
-            _ => "Status: Not authorized",
-        };
-    }
-
-    private static string GetMethodText(BitwardenClientConfiguration? configuration)
-    {
-        return GetStoredAuthorizationMethod(configuration) switch
-        {
-            AuthorizationMethodKinds.ApiKey => "Authorization path: API key + master password",
-            AuthorizationMethodKinds.Password => "Authorization path: Master password",
-            _ => "Authorization path: Not set",
-        };
     }
 
     private static string GetDetailText(BitwardenClientConfiguration? configuration, AuthorizationStatus status)

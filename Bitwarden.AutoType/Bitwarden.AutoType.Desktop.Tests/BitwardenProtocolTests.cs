@@ -13,7 +13,7 @@ public class BitwardenProtocolTests
         """{"error":"invalid_client_version","error_description":"Please update your app to continue using Bitwarden","ErrorModel":{"Message":"Please update your app to continue using Bitwarden","Object":"error"}}""";
 
     // Every call the app can make. A new method on BitwardenProtocol belongs here too, see the count below.
-    private static readonly Func<string, Task>[] AllCalls =
+    private static readonly Func<ServerConnection, Task>[] AllCalls =
     [
         a => BitwardenProtocol.PostPreLogin(a, "user@example.com"),
         a => BitwardenProtocol.PostAccessTokenFromAPIKey(a, "user.id", "secret", "name", "device"),
@@ -32,7 +32,7 @@ public class BitwardenProtocolTests
 
         foreach (var call in AllCalls)
         {
-            await call(server.Address);
+            await call(new(server.Address));
         }
 
         Assert.Equal(typeof(BitwardenProtocol).GetMethods().Count(m => m.IsStatic), server.Requests.Count);
@@ -76,7 +76,7 @@ public class BitwardenProtocolTests
         using var server = new LoopbackServer(_ => new Reply(status, body));
 
         var failure = await Assert.ThrowsAsync<BitwardenRequestException>(() =>
-            BitwardenProtocol.PostAccessTokenFromMasterPasswordHash(server.Address, "user@example.com", "hash", deviceIdentifier: "device", deviceName: "name"));
+            BitwardenProtocol.PostAccessTokenFromMasterPasswordHash(new(server.Address), "user@example.com", "hash", deviceIdentifier: "device", deviceName: "name"));
 
         Assert.Equal((kind, isLasting), (failure.Kind, failure.IsLasting));
     }
@@ -88,9 +88,9 @@ public class BitwardenProtocolTests
             ? new Reply(401, "")
             : new Reply(400, """{"error":"invalid_grant","message":"Incorrect client_secret"}"""));
 
-        async Task<BitwardenFailureKind> KindOf(Func<string, Task> call)
+        async Task<BitwardenFailureKind> KindOf(Func<ServerConnection, Task> call)
         {
-            return (await Assert.ThrowsAsync<BitwardenRequestException>(() => call(server.Address))).Kind;
+            return (await Assert.ThrowsAsync<BitwardenRequestException>(() => call(new(server.Address)))).Kind;
         }
 
         Assert.Equal(BitwardenFailureKind.ApiKeyRejected, await KindOf(a => BitwardenProtocol.PostAccessTokenFromAPIKey(a, "user.id", "secret")));
@@ -104,7 +104,7 @@ public class BitwardenProtocolTests
         var retryAfter = "120";
         using var server = new LoopbackServer(_ => new Reply(429, "", retryAfter));
         async Task<TimeSpan?> Wait() =>
-            (await Assert.ThrowsAsync<BitwardenRequestException>(() => BitwardenProtocol.GetSync(server.Address, "token"))).RetryAfter;
+            (await Assert.ThrowsAsync<BitwardenRequestException>(() => BitwardenProtocol.GetSync(new(server.Address), "token"))).RetryAfter;
 
         Assert.Equal(TimeSpan.FromSeconds(120), await Wait());
 
@@ -124,7 +124,7 @@ public class BitwardenProtocolTests
             address = server.Address;
         }
 
-        var failure = await Assert.ThrowsAsync<BitwardenRequestException>(() => BitwardenProtocol.PostPreLogin(address, "user@example.com"));
+        var failure = await Assert.ThrowsAsync<BitwardenRequestException>(() => BitwardenProtocol.PostPreLogin(new(address), "user@example.com"));
 
         Assert.Equal((BitwardenFailureKind.NetworkUnavailable, false), (failure.Kind, failure.IsLasting));
         Assert.DoesNotContain("127.0.0.1", failure.ToString());

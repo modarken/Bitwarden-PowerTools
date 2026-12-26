@@ -7,6 +7,9 @@ public static class AutoTypeRuleMatcher
 {
     private const RegexOptions CompiledRegexOptions = RegexOptions.IgnoreCase | RegexOptions.Compiled;
 
+    /// <summary>Some patterns take minutes with some titles. The hotkey must not hang because of one rule.</summary>
+    private static readonly TimeSpan LongestSearch = TimeSpan.FromMilliseconds(100);
+
     public static bool TryCreateMatcher(AutoTypeCustomField field, out CompiledTargetMatcher? matcher, out string? error)
     {
         try
@@ -39,9 +42,20 @@ public static class AutoTypeRuleMatcher
 
     public static bool IsMatch(AutoTypeCustomField field, CompiledTargetMatcher matcher, string windowTitle, string processName, string windowClassName)
     {
-        return UsesCombinedRules(field)
-            ? IsCombinedMatch(matcher, windowTitle, processName, windowClassName)
-            : IsLegacyMatch(matcher, windowTitle, processName, windowClassName);
+        try
+        {
+            return (UsesCombinedRules(field)
+                    ? IsCombinedMatch(matcher, windowTitle, processName, windowClassName)
+                    : IsLegacyMatch(matcher, windowTitle, processName, windowClassName))
+                && !MatchesWhenPresent(matcher.ExcludeTitle, windowTitle)
+                && !MatchesWhenPresent(matcher.ExcludeProcess, processName)
+                && !MatchesWhenPresent(matcher.ExcludeClass, windowClassName);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // A rule that cannot be decided does not fit, because typing into a wrong window is worse.
+            return false;
+        }
     }
 
     public static bool UsesCombinedRules(AutoTypeCustomField field)
@@ -58,21 +72,14 @@ public static class AutoTypeRuleMatcher
             return null;
         }
 
-        return new Regex(pattern, CompiledRegexOptions);
+        return new Regex(pattern, CompiledRegexOptions, LongestSearch);
     }
 
     private static bool IsCombinedMatch(CompiledTargetMatcher matcher, string windowTitle, string processName, string windowClassName)
     {
-        if (!MatchesOptional(matcher.Title, windowTitle)
-            || !MatchesOptional(matcher.Process, processName)
-            || !MatchesOptional(matcher.Class, windowClassName))
-        {
-            return false;
-        }
-
-        return !MatchesWhenPresent(matcher.ExcludeTitle, windowTitle)
-            && !MatchesWhenPresent(matcher.ExcludeProcess, processName)
-            && !MatchesWhenPresent(matcher.ExcludeClass, windowClassName);
+        return MatchesOptional(matcher.Title, windowTitle)
+            && MatchesOptional(matcher.Process, processName)
+            && MatchesOptional(matcher.Class, windowClassName);
     }
 
     private static bool IsLegacyMatch(CompiledTargetMatcher matcher, string windowTitle, string processName, string windowClassName)

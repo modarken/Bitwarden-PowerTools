@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Builds and packages Bitwarden AutoType for local testing with Velopack.
+    Builds and packages VaultHand for local testing with Velopack.
 
 .DESCRIPTION
     This script:
-    1. Publishes the application in Release mode
-    2. Packages it with Velopack
+    1. Builds the application in Release mode and runs the tests
+    2. Publishes it and packages it with Velopack
     3. Optionally generates delta packages if previous releases exist
     
 .PARAMETER Version
@@ -56,7 +56,7 @@ $repoRoot = Split-Path -Parent $scriptDir
 Set-Location $repoRoot
 
 Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "  Bitwarden AutoType - Release Builder" -ForegroundColor Cyan
+Write-Host "  VaultHand - Release Builder" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -114,15 +114,10 @@ function Get-InstalledAppVersion {
     return ($productVersion -split '\+')[0]
 }
 
-# Check if vpk is installed
-Write-Host "Checking Velopack CLI..." -ForegroundColor Gray
-try {
-    $null = Get-Command vpk -ErrorAction Stop
-    Write-Host "  Velopack CLI found" -ForegroundColor Green
-} catch {
-    Write-Host "  Installing Velopack CLI..." -ForegroundColor Yellow
-    dotnet tool install -g vpk
-}
+# The version of vpk is in .config\dotnet-tools.json
+Write-Host "Getting Velopack CLI..." -ForegroundColor Gray
+dotnet tool restore
+if ($LASTEXITCODE -ne 0) { throw "Velopack CLI could not be restored" }
 
 $tagName = "v$Version"
 $installedVersion = Get-InstalledAppVersion
@@ -175,6 +170,12 @@ Write-Host "Building Release configuration..." -ForegroundColor Gray
 dotnet build --configuration Release --no-restore
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
 
+# Test
+Write-Host ""
+Write-Host "Running the tests..." -ForegroundColor Gray
+dotnet test --configuration Release --no-build
+if ($LASTEXITCODE -ne 0) { throw "Tests failed" }
+
 # Publish
 Write-Host ""
 Write-Host "Publishing self-contained application..." -ForegroundColor Gray
@@ -196,6 +197,7 @@ Write-Host "Packaging with Velopack..." -ForegroundColor Gray
 $vpkArgs = @(
     "pack"
     "--packId", $AppId
+    "--packTitle", "VaultHand"
     "--packVersion", $Version
     "--packDir", $PublishDir
     "--mainExe", $ExeName
@@ -210,9 +212,15 @@ if (Test-Path $IconPath) {
     $vpkArgs += $IconPath
 }
 
-& vpk @vpkArgs
+& dotnet vpk @vpkArgs
 
 if ($LASTEXITCODE -ne 0) { throw "Velopack packaging failed" }
+
+# What people download has the visible name. The updater looks for the packages, which keep theirs.
+foreach ($part in "Setup.exe", "Portable.zip") {
+    Rename-Item "$ReleasesDir\$AppId-win-$part" "VaultHand-$part"
+    (Get-Content "$ReleasesDir\assets.win.json" -Raw).Replace("$AppId-win-$part", "VaultHand-$part") | Set-Content "$ReleasesDir\assets.win.json" -NoNewline
+}
 
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Green

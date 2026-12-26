@@ -63,7 +63,7 @@ public class AuthorizationStateHelperTests
     }
 
     [Fact]
-    public void InvalidateStoredAuthorizationClearsVaultKeyAndRefreshToken()
+    public void InvalidateStoredAuthorizationClearsEverythingOfTheAccount()
     {
         var configuration = CreateBaseConfiguration();
         configuration.encryption_key = "encrypted-key";
@@ -78,8 +78,9 @@ public class AuthorizationStateHelperTests
 
         Assert.Null(configuration.encryption_key);
         Assert.Null(configuration.refresh_token);
-        Assert.Equal("client-id", configuration.client_id);
-        Assert.Equal("client-secret", configuration.client_secret);
+        Assert.Null(configuration.client_id);
+        Assert.Null(configuration.client_secret);
+        Assert.Equal(AuthorizationMethodKinds.ApiKey, configuration.authorization_method);
         Assert.True(configuration.authorization_invalidated);
         Assert.Equal("KDF changed", configuration.authorization_invalidated_reason);
         Assert.Null(configuration.last_known_kdf);
@@ -108,11 +109,11 @@ public class AuthorizationStateHelperTests
         Assert.Null(configuration.authorization_method);
         Assert.False(configuration.authorization_invalidated);
         Assert.Null(configuration.authorization_invalidated_reason);
-        Assert.False(configuration.HasStoredKdfMetadata());
+        Assert.Equal(600000, configuration.last_known_kdf_iterations);
     }
 
     [Fact]
-    public void GetSnapshotReportsReauthorizationRequiredWhenInvalidated()
+    public void DetailSaysReauthorizationRequiredWhenInvalidated()
     {
         var configuration = CreateBaseConfiguration();
         configuration.client_id = "client-id";
@@ -121,12 +122,8 @@ public class AuthorizationStateHelperTests
         configuration.authorization_invalidated = true;
         configuration.authorization_invalidated_reason = "Account security settings changed.";
 
-        var snapshot = AuthorizationStateHelper.GetSnapshot(configuration);
-
-        Assert.Equal(AuthorizationStatus.ReauthorizationRequired, snapshot.Status);
-        Assert.Equal("Status: Re-authorization required", snapshot.StatusText);
-        Assert.Equal("Authorization path: API key + master password", snapshot.MethodText);
-        Assert.Equal("Account security settings changed.", snapshot.DetailText);
+        Assert.Equal(AuthorizationStatus.ReauthorizationRequired, AuthorizationStateHelper.GetStatus(configuration));
+        Assert.Equal("Account security settings changed.", AuthorizationStateHelper.GetDetail(configuration));
     }
 
     [Fact]

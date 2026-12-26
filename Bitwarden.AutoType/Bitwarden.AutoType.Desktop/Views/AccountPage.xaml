@@ -1,0 +1,300 @@
+<UserControl x:Class="Bitwarden.AutoType.Desktop.Views.AccountPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:local="clr-namespace:Bitwarden.AutoType.Desktop"
+             xmlns:services="clr-namespace:Bitwarden.AutoType.Desktop.Services"
+             xmlns:helpers="clr-namespace:Bitwarden.AutoType.Desktop.Helpers"
+             xmlns:views="clr-namespace:Bitwarden.AutoType.Desktop.Views"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance local:AccountViewModel}">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Bitwarden.AutoType.Desktop;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="FieldName" TargetType="TextBlock" BasedOn="{StaticResource Text}">
+                <Setter Property="Margin" Value="0,0,0,5" />
+            </Style>
+            <!-- A name on the left, its value, and a button. -->
+            <Style x:Key="Line" TargetType="HeaderedContentControl">
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="HeaderedContentControl">
+                            <Border x:Name="Frame" Style="{StaticResource Card.Row}">
+                                <DockPanel>
+                                    <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource Text.Soft}" Width="170" Margin="0,0,16,0" VerticalAlignment="Center" />
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="Tag" Value="First">
+                                    <Setter TargetName="Frame" Property="BorderThickness" Value="0" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <!-- Over a field that the last try missed and that is still empty. Its Tag is what stands in the field. -->
+            <Style x:Key="Missing" TargetType="Border" BasedOn="{StaticResource Frame.Wrong}">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                    <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                            <Condition Binding="{Binding IsSomethingMissing}" Value="True" />
+                            <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={StaticResource ShownWhen}}" Value="Collapsed" />
+                        </MultiDataTrigger.Conditions>
+                        <Setter Property="Visibility" Value="Visible" />
+                    </MultiDataTrigger>
+                </Style.Triggers>
+            </Style>
+            <!-- One of the two ways to sign in. -->
+            <Style x:Key="Choice" TargetType="RadioButton">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Frame" MinHeight="32" CornerRadius="5" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Brush.Surface}" />
+                                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Brush.Control}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Foreground="{DynamicResource Brush.Text}">
+        <StackPanel Style="{StaticResource Page}">
+            <TextBlock Text="{Binding Headline}" Style="{StaticResource Text.Heading1}" Margin="0,0,0,12" />
+
+            <!-- A question about the server. No comes first, and Yes never has the keyboard by itself. -->
+            <Border x:Name="Question" Padding="20,18" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource Brush.Amber}" Background="{DynamicResource Brush.AmberSoft}" Margin="0,0,0,12" Visibility="{Binding HasQuestion, Converter={StaticResource ShownWhen}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding Account.Question.Title}" Style="{StaticResource Text.Heading2}" Margin="0,0,0,8" AutomationProperties.LiveSetting="Assertive" />
+                    <TextBlock Text="{Binding Account.Question.Text}" Style="{StaticResource Text}" Margin="0,0,0,8" />
+                    <ItemsControl ItemsSource="{Binding Facts}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:QuestionFact}">
+                                <DockPanel Margin="0,0,0,3">
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Text}" Width="140" />
+                                    <TextBlock x:Name="Value" Text="{Binding Value}" Style="{StaticResource Text}" />
+                                </DockPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsCode}" Value="True">
+                                        <Setter TargetName="Value" Property="FontFamily" Value="{StaticResource Font.Mono}" />
+                                        <Setter TargetName="Value" Property="FontSize" Value="13" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding Account.Question.Advice}" Style="{StaticResource Text}" Margin="0,8,0,14" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="No" Command="{Binding DeclineCommand}" Margin="0,0,8,0" />
+                        <Button Content="{Binding Account.Question.AcceptLabel}" Command="{Binding AcceptCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Bar}" Background="{DynamicResource Brush.RedSoft}" Margin="0,0,0,12" Visibility="{Binding Failure, Converter={StaticResource ShownWhen}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Try again" Command="{Binding SignOutCommand}" Margin="16,0,0,0" VerticalAlignment="Center" Visibility="{Binding CanSignOutAgain, Converter={StaticResource ShownWhen}}" />
+                    <views:Icon Kind="Attention" Foreground="{DynamicResource Brush.Red}" Margin="0,2,10,0" VerticalAlignment="Top" />
+                    <StackPanel>
+                        <TextBlock Text="{Binding Failure}" Style="{StaticResource Text.Strong}" AutomationProperties.LiveSetting="Assertive" />
+                        <TextBlock Text="{Binding FailureAdvice}" Style="{StaticResource Text}" Visibility="{Binding FailureAdvice, Converter={StaticResource ShownWhen}}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Padding="20,18" CornerRadius="8" BorderThickness="1" Margin="0,0,0,12" Visibility="{Binding Problem, Converter={StaticResource ShownWhen}}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource Brush.AmberSoft}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Amber}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsProblemLasting}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Brush.RedSoft}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Red}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <TextBlock Text="{Binding Problem}" Style="{StaticResource Text.Heading2}" />
+                    <TextBlock Text="{Binding ProblemAdvice}" Style="{StaticResource Text}" Margin="0,8,0,0" Visibility="{Binding ProblemAdvice, Converter={StaticResource ShownWhen}}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button Content="Sign in again" Style="{StaticResource Button.Main}" Command="{Binding ChangeCommand}" Margin="0,0,8,0" Visibility="{Binding IsProblemLasting, Converter={StaticResource ShownWhen}}" />
+                        <Button Content="{Binding RetryText}" Command="{Binding RunCommand}" CommandParameter="{x:Static services:AppAction.GetLogins}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- The account as it is saved -->
+            <StackPanel Visibility="{Binding ShowsAccount, Converter={StaticResource ShownWhen}}">
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <HeaderedContentControl Style="{StaticResource Line}" Header="Server" Tag="First">
+                            <TextBlock Text="{Binding Server}" Style="{StaticResource Text}" />
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource Line}" Header="Email">
+                            <TextBlock Text="{Binding Email}" Style="{StaticResource Text}" />
+                        </HeaderedContentControl>
+                        <StackPanel Visibility="{Binding IsSignedIn, Converter={StaticResource ShownWhen}}">
+                            <HeaderedContentControl Style="{StaticResource Line}" Header="Signed in with">
+                                <TextBlock Text="{Binding Method}" Style="{StaticResource Text}" />
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource Line}" Header="Certificate" Visibility="{Binding IsCertificateTrusted, Converter={StaticResource ShownWhen}}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Forget" Command="{Binding AskForgetCertificateCommand}" Margin="16,0,0,0" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding TrustText}" Style="{StaticResource Text}" />
+                                        <TextBlock Text="Forget this only when you gave your server a certificate of your own." Style="{StaticResource Text.Small}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource Line}" Header="Certificate" Visibility="{Binding IsCertificateAccepted, Converter={StaticResource ShownWhen}}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Stop accepting it" Command="{Binding Account.ForgetTrustedCertificateCommand}" Margin="16,0,0,0" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="You accepted this certificate." Style="{StaticResource Text}" />
+                                        <TextBlock Text="Windows does not trust it. SHA-256 fingerprint:" Style="{StaticResource Text.Small}" />
+                                        <!-- As wide as 16 pairs. -->
+                                        <TextBlock Text="{Binding Fingerprint}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.Text}" FontFamily="{StaticResource Font.Mono}" MaxWidth="336" HorizontalAlignment="Left" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource Line}" Header="Last answer">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Check now" Command="{Binding RunCommand}" CommandParameter="{x:Static services:AppAction.GetLogins}" Margin="16,0,0,0" />
+                                    <TextBlock Text="{Binding LastAnswer}" Style="{StaticResource Text}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </HeaderedContentControl>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0" Visibility="{Binding IsSignedIn, Converter={StaticResource ShownWhen}}">
+                    <Button Content="Sign in again" Command="{Binding ChangeCommand}" Margin="0,0,8,0" />
+                    <Button Content="Sign out" Command="{Binding AskSignOutCommand}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- The fields to sign in -->
+            <StackPanel Visibility="{Binding ShowsForm, Converter={StaticResource ShownWhen}}">
+                <Grid IsEnabled="{Binding IsFree}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Server address" Style="{StaticResource FieldName}" />
+                        <Grid>
+                            <TextBox x:Name="Address" Text="{Binding Account.BaseAddress, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Server address" />
+                            <TextBlock Text="https://vault.bitwarden.com" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Soft}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=Address}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Border Style="{StaticResource Missing}" Tag="{Binding Account.BaseAddress}" />
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Email" Style="{StaticResource FieldName}" />
+                        <Grid>
+                            <TextBox Text="{Binding Account.Email, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Email" />
+                            <Border Style="{StaticResource Missing}" Tag="{Binding Account.Email}" />
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0">
+                        <TextBlock Text="Sign in with" Style="{StaticResource FieldName}" />
+                        <Border Width="360" HorizontalAlignment="Left" Padding="2" CornerRadius="7" BorderThickness="1" BorderBrush="{DynamicResource Brush.Line}" Background="{DynamicResource Brush.Hover}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Opacity" Value="0.45" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <UniformGrid Columns="2">
+                                <RadioButton Content="Personal API key" Style="{StaticResource Choice}" IsChecked="{Binding UsesApiKey}" />
+                                <RadioButton Content="Master password" Style="{StaticResource Choice}" IsChecked="{Binding UsesPassword}" />
+                            </UniformGrid>
+                        </Border>
+                    </StackPanel>
+                    <Grid Grid.Row="2" Grid.ColumnSpan="3" Margin="0,12,0,0" Visibility="{Binding UsesApiKey, Converter={StaticResource ShownWhen}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Client ID" Style="{StaticResource FieldName}" />
+                            <Grid>
+                                <TextBox Text="{Binding Account.AuthorizationClientId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Client ID" />
+                                <Border Style="{StaticResource Missing}" Tag="{Binding Account.AuthorizationClientId}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Client secret" Style="{StaticResource FieldName}" />
+                            <Grid>
+                                <PasswordBox helpers:PasswordBoxBindingBehavior.PasswordBinding="{Binding Account.AuthorizationClientSecret, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Client secret" />
+                                <Border Style="{StaticResource Missing}" Tag="{Binding Account.AuthorizationClientSecret}" />
+                            </Grid>
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="You find both in your web vault under Settings, Security, Keys." Style="{StaticResource Text.Small}" Margin="0,5,0,0" />
+                    </Grid>
+                    <StackPanel Grid.Row="3" Margin="0,12,0,0">
+                        <TextBlock Text="Master password" Style="{StaticResource FieldName}" />
+                        <Grid>
+                            <PasswordBox x:Name="Master" helpers:PasswordBoxBindingBehavior.PasswordBinding="{Binding Account.MasterPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Master password" />
+                            <Border Style="{StaticResource Missing}" Tag="{Binding Account.MasterPassword}" />
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,12,0,0" Visibility="{Binding UsesPassword, Converter={StaticResource ShownWhen}}">
+                        <TextBlock Text="Code from your authenticator app" Style="{StaticResource FieldName}" />
+                        <TextBox Text="{Binding Account.Totp, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Code from your authenticator app" />
+                        <TextBlock Text="Only when your account asks for one." Style="{StaticResource Text.Small}" Margin="0,5,0,0" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="The master password opens your vault key once and is not saved. The key stays on this PC, protected by Windows." Style="{StaticResource Text.Small}" Margin="0,12" />
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="Sign in" IsDefault="True" IsEnabled="{Binding IsFree}" Style="{StaticResource Button.Main}" Command="{Binding SignInCommand}" Margin="0,0,8,0" />
+                    <Button Content="Cancel" Command="{Binding CancelCommand}" Visibility="{Binding CanCancel, Converter={StaticResource ShownWhen}}" />
+                    <TextBlock Text="{Binding WaitText}" Style="{StaticResource Text.Soft}" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="{Binding IsBusy, Converter={StaticResource ShownWhen}}" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -19,9 +19,13 @@ public enum BitwardenFailureKind
     // Passing: worth another try later.
     NetworkUnavailable,
     SecureConnectionFailed,
+    CertificateNotTrusted,
+    CertificateNoLongerTrusted,
+    CertificateExpired,
     ServerUnavailable,
     TooManyRequests,
     UnexpectedResponse,
+    RedirectedToAnotherAddress,
 
     // Lasting: the same request gets the same answer until somebody changes something.
     PasswordRejected,
@@ -33,6 +37,12 @@ public enum BitwardenFailureKind
     ClientVersionMissing,
     UnsupportedEncryption,
     UnsupportedKeyDerivation,
+    KeyDerivationTooWeak,
+    KeyDerivationWeakened,
+    AddressNotValid,
+    AddressNeedsHttps,
+    HttpNotConfirmed,
+    SignInForAnotherServer,
 }
 
 /// <summary>
@@ -41,12 +51,15 @@ public enum BitwardenFailureKind
 /// </summary>
 public sealed class BitwardenRequestException : Exception
 {
-    public BitwardenRequestException(BitwardenFailureKind kind, HttpStatusCode? statusCode = null, TimeSpan? retryAfter = null)
+    public BitwardenRequestException(BitwardenFailureKind kind, HttpStatusCode? statusCode = null, TimeSpan? retryAfter = null,
+        ServerQuestion? question = null, string? redirectHost = null)
         : base(statusCode is null ? $"Bitwarden request failed: {kind}" : $"Bitwarden request failed: {kind} (HTTP {(int)statusCode})")
     {
         Kind = kind;
         StatusCode = statusCode;
         RetryAfter = retryAfter;
+        Question = question;
+        RedirectHost = redirectHost;
     }
 
     public BitwardenFailureKind Kind { get; }
@@ -56,6 +69,12 @@ public sealed class BitwardenRequestException : Exception
     /// <summary>How long the server asked to wait.</summary>
     public TimeSpan? RetryAfter { get; }
 
+    /// <summary>What the user has to decide first. It names the server, so it may be shown but not logged.</summary>
+    public ServerQuestion? Question { get; }
+
+    /// <summary>Where the server points to. May be shown but not logged.</summary>
+    public string? RedirectHost { get; }
+
     public bool IsLasting => Kind >= BitwardenFailureKind.PasswordRejected;
 
     /// <summary>Translates what the HTTP layer throws, or returns null when the exception is not about a request.</summary>
@@ -63,6 +82,7 @@ public sealed class BitwardenRequestException : Exception
     {
         return exception switch
         {
+            ApiException { StatusCode: >= HttpStatusCode.MultipleChoices and < HttpStatusCode.BadRequest } e => FromRedirect(e),
             ApiException e => FromResponse(e.StatusCode, e.Content, GetRetryAfter(e, utcNow), requestType),
             ApiRequestException { InnerException: { } inner } => FromTransport(inner),
             ApiRequestException or HttpRequestException or OperationCanceledException => FromTransport(exception),
@@ -70,8 +90,38 @@ public sealed class BitwardenRequestException : Exception
         };
     }
 
+    /// <summary>A redirect that was not followed.</summary>
+    private static BitwardenRequestException FromRedirect(ApiException exception)
+    {
+        if (exception.RequestMessage.RequestUri is not { } from
+            || exception.Headers.Location is not { } location
+            || !Uri.TryCreate(from, location, out var to))
+        {
+            return new BitwardenRequestException(BitwardenFailureKind.UnexpectedResponse, exception.StatusCode);
+        }
+
+        return from.Scheme == Uri.UriSchemeHttp && to.Scheme == Uri.UriSchemeHttps && from.IdnHost == to.IdnHost
+            ? new BitwardenRequestException(BitwardenFailureKind.AddressNeedsHttps, exception.StatusCode)
+            : new BitwardenRequestException(BitwardenFailureKind.RedirectedToAnotherAddress, exception.StatusCode, redirectHost: to.IdnHost);
+    }
+
     private static BitwardenRequestException FromTransport(Exception exception)
     {
+        for (Exception? inner = exception; inner is not null; inner = inner.InnerException)
+        {
+            if (inner is RedirectedToAnotherServerException redirect)
+            {
+                return new BitwardenRequestException(BitwardenFailureKind.RedirectedToAnotherAddress, redirectHost: redirect.Host);
+            }
+
+            if (inner is CertificateNotTrustedException { Certificate: var certificate, IsRefused: var isRefused })
+            {
+                return !isRefused ? new BitwardenRequestException(BitwardenFailureKind.CertificateNotTrusted, question: new CertificateQuestion(certificate))
+                    : certificate.NotAfter < DateTimeOffset.UtcNow ? new BitwardenRequestException(BitwardenFailureKind.CertificateExpired)
+                    : new BitwardenRequestException(BitwardenFailureKind.CertificateNoLongerTrusted);
+            }
+        }
+
         return new BitwardenRequestException(
             exception is HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError }
                 ? BitwardenFailureKind.SecureConnectionFailed

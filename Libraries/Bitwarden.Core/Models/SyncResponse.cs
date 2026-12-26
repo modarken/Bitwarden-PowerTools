@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace Bitwarden.Core.Models;
 
@@ -153,6 +153,7 @@ public class Permissions
 
 public class Cipher
 {
+    public DateTime? ArchivedDate { get; set; }
     public object? Attachments { get; set; }
     public object? Card { get; set; }
     public string[]? CollectionIds { get; set; }
@@ -165,6 +166,9 @@ public class Cipher
     public string? FolderId { get; set; }
     public string? Id { get; set; }
     public object? Identity { get; set; }
+
+    /// <summary>The own key of this entry, encrypted with the key of the account. Null when it has none.</summary>
+    public string? Key { get; set; }
     public Login? Login { get; set; }
     public string? Name { get; set; }
     public string? Notes { get; set; }
