@@ -38,6 +38,19 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <!-- Over a field that the last try missed and that is still empty. Its Tag is what stands in the field. -->
+            <Style x:Key="Missing" TargetType="Border" BasedOn="{StaticResource Frame.Wrong}">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                    <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                            <Condition Binding="{Binding IsSomethingMissing}" Value="True" />
+                            <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={StaticResource ShownWhen}}" Value="Collapsed" />
+                        </MultiDataTrigger.Conditions>
+                        <Setter Property="Visibility" Value="Visible" />
+                    </MultiDataTrigger>
+                </Style.Triggers>
+            </Style>
             <!-- One of the two ways to sign in. -->
             <Style x:Key="Choice" TargetType="RadioButton">
                 <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -63,7 +76,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Foreground="{DynamicResource Brush.Text}">
-        <StackPanel>
+        <StackPanel Style="{StaticResource Page}">
             <TextBlock Text="{Binding Headline}" Style="{StaticResource Text.Heading1}" Margin="0,0,0,12" />
 
             <!-- A question about the server. No comes first, and Yes never has the keyboard by itself. -->
@@ -120,8 +133,8 @@
                     </Style>
                 </Border.Style>
                 <StackPanel>
-                    <TextBlock Text="{Binding Problem}" Style="{StaticResource Text.Strong}" />
-                    <TextBlock Text="{Binding ProblemAdvice}" Style="{StaticResource Text}" Margin="0,6,0,0" Visibility="{Binding ProblemAdvice, Converter={StaticResource ShownWhen}}" />
+                    <TextBlock Text="{Binding Problem}" Style="{StaticResource Text.Heading2}" />
+                    <TextBlock Text="{Binding ProblemAdvice}" Style="{StaticResource Text}" Margin="0,8,0,0" Visibility="{Binding ProblemAdvice, Converter={StaticResource ShownWhen}}" />
                     <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                         <Button Content="Sign in again" Style="{StaticResource Button.Main}" Command="{Binding ChangeCommand}" Margin="0,0,8,0" Visibility="{Binding IsProblemLasting, Converter={StaticResource ShownWhen}}" />
                         <Button Content="{Binding RetryText}" Command="{Binding RunCommand}" CommandParameter="{x:Static services:AppAction.GetLogins}" />
@@ -147,7 +160,7 @@
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Content="Forget" Command="{Binding AskForgetCertificateCommand}" Margin="16,0,0,0" />
                                     <StackPanel>
-                                        <TextBlock Text="Windows trusts it." Style="{StaticResource Text}" />
+                                        <TextBlock Text="{Binding TrustText}" Style="{StaticResource Text}" />
                                         <TextBlock Text="Forget this only when you gave your server a certificate of your own." Style="{StaticResource Text.Small}" />
                                     </StackPanel>
                                 </DockPanel>
@@ -155,7 +168,12 @@
                             <HeaderedContentControl Style="{StaticResource Line}" Header="Certificate" Visibility="{Binding IsCertificateAccepted, Converter={StaticResource ShownWhen}}">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Content="Stop accepting it" Command="{Binding Account.ForgetTrustedCertificateCommand}" Margin="16,0,0,0" />
-                                    <TextBlock Text="{Binding CertificateText}" Style="{StaticResource Text}" VerticalAlignment="Center" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="You accepted this certificate." Style="{StaticResource Text}" />
+                                        <TextBlock Text="Windows does not trust it. SHA-256 fingerprint:" Style="{StaticResource Text.Small}" />
+                                        <!-- As wide as 16 pairs. -->
+                                        <TextBlock Text="{Binding Fingerprint}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.Text}" FontFamily="{StaticResource Font.Mono}" MaxWidth="336" HorizontalAlignment="Left" Margin="0,2,0,0" />
+                                    </StackPanel>
                                 </DockPanel>
                             </HeaderedContentControl>
                             <HeaderedContentControl Style="{StaticResource Line}" Header="Last answer">
@@ -203,15 +221,28 @@
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
+                            <Border Style="{StaticResource Missing}" Tag="{Binding Account.BaseAddress}" />
                         </Grid>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="Email" Style="{StaticResource FieldName}" />
-                        <TextBox Text="{Binding Account.Email, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Email" />
+                        <Grid>
+                            <TextBox Text="{Binding Account.Email, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Email" />
+                            <Border Style="{StaticResource Missing}" Tag="{Binding Account.Email}" />
+                        </Grid>
                     </StackPanel>
                     <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0">
                         <TextBlock Text="Sign in with" Style="{StaticResource FieldName}" />
                         <Border Width="360" HorizontalAlignment="Left" Padding="2" CornerRadius="7" BorderThickness="1" BorderBrush="{DynamicResource Brush.Line}" Background="{DynamicResource Brush.Hover}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Opacity" Value="0.45" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
                             <UniformGrid Columns="2">
                                 <RadioButton Content="Personal API key" Style="{StaticResource Choice}" IsChecked="{Binding UsesApiKey}" />
                                 <RadioButton Content="Master password" Style="{StaticResource Choice}" IsChecked="{Binding UsesPassword}" />
@@ -230,17 +261,26 @@
                         </Grid.RowDefinitions>
                         <StackPanel>
                             <TextBlock Text="Client ID" Style="{StaticResource FieldName}" />
-                            <TextBox Text="{Binding Account.AuthorizationClientId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Client ID" />
+                            <Grid>
+                                <TextBox Text="{Binding Account.AuthorizationClientId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Client ID" />
+                                <Border Style="{StaticResource Missing}" Tag="{Binding Account.AuthorizationClientId}" />
+                            </Grid>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="Client secret" Style="{StaticResource FieldName}" />
-                            <PasswordBox helpers:PasswordBoxBindingBehavior.PasswordBinding="{Binding Account.AuthorizationClientSecret, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Client secret" />
+                            <Grid>
+                                <PasswordBox helpers:PasswordBoxBindingBehavior.PasswordBinding="{Binding Account.AuthorizationClientSecret, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Client secret" />
+                                <Border Style="{StaticResource Missing}" Tag="{Binding Account.AuthorizationClientSecret}" />
+                            </Grid>
                         </StackPanel>
                         <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="You find both in your web vault under Settings, Security, Keys." Style="{StaticResource Text.Small}" Margin="0,5,0,0" />
                     </Grid>
                     <StackPanel Grid.Row="3" Margin="0,12,0,0">
                         <TextBlock Text="Master password" Style="{StaticResource FieldName}" />
-                        <PasswordBox x:Name="Master" helpers:PasswordBoxBindingBehavior.PasswordBinding="{Binding Account.MasterPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Master password" />
+                        <Grid>
+                            <PasswordBox x:Name="Master" helpers:PasswordBoxBindingBehavior.PasswordBinding="{Binding Account.MasterPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Master password" />
+                            <Border Style="{StaticResource Missing}" Tag="{Binding Account.MasterPassword}" />
+                        </Grid>
                     </StackPanel>
                     <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,12,0,0" Visibility="{Binding UsesPassword, Converter={StaticResource ShownWhen}}">
                         <TextBlock Text="Code from your authenticator app" Style="{StaticResource FieldName}" />
@@ -248,7 +288,7 @@
                         <TextBlock Text="Only when your account asks for one." Style="{StaticResource Text.Small}" Margin="0,5,0,0" />
                     </StackPanel>
                 </Grid>
-                <TextBlock Text="The master password is used once to open your vault key and is not saved. The vault key stays on this PC, protected by your Windows account." Style="{StaticResource Text.Small}" Margin="0,12" />
+                <TextBlock Text="The master password opens your vault key once and is not saved. The key stays on this PC, protected by Windows." Style="{StaticResource Text.Small}" Margin="0,12" />
                 <StackPanel Orientation="Horizontal">
                     <Button Content="Sign in" IsDefault="True" IsEnabled="{Binding IsFree}" Style="{StaticResource Button.Main}" Command="{Binding SignInCommand}" Margin="0,0,8,0" />
                     <Button Content="Cancel" Command="{Binding CancelCommand}" Visibility="{Binding CanCancel, Converter={StaticResource ShownWhen}}" />

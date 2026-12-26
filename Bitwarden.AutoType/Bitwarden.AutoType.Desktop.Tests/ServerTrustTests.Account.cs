@@ -155,9 +155,38 @@ public sealed partial class ServerTrustTests
             else
             {
                 Assert.DoesNotContain(Ui.Find<Button>(shown.View), button => button.IsVisible && button.Content is string text && text.StartsWith("Yes", StringComparison.Ordinal));
-                Assert.Contains(SyncFailureText.GetAdvice(reason), Ui.Texts(shown.View));
+                Assert.Contains(Ui.Texts(shown.View), text => text.EndsWith(SyncFailureText.GetAdvice(reason, isAboveSignOut: true)!, StringComparison.Ordinal));
             }
         });
+    }
+
+    [Fact]
+    public void TheCertificateIsSaidAsItIs()
+    {
+        var configuration = CreateConfiguration(Vault);
+        configuration.windows_trusted_server = "vault.example.com:443";
+        var account = CreateAccount(configuration);
+        Assert.Equal((true, "Windows trusts it.", null), (account.IsCertificateTrusted, account.TrustText, account.Fingerprint));
+
+        // Another one came, and then Windows trusted only the one before.
+        var other = CreateAccount(configuration, sync: new SyncStatus(SyncState.Retrying, BitwardenFailureKind.CertificateNoLongerTrusted, "Reason.", ConsecutiveFailures: 3));
+        Assert.Equal(("Windows trusted the one before.", StatusText.OtherCertificate), (other.TrustText, other.Problem));
+        Assert.StartsWith("Reason. ", other.ProblemAdvice);
+        Assert.Contains("choose Sign out below", other.ProblemAdvice);
+
+        // Without encryption there is no certificate.
+        configuration = CreateConfiguration("http://vault.example.com");
+        configuration.windows_trusted_server = "vault.example.com:80";
+        Assert.False(CreateAccount(configuration).IsCertificateTrusted);
+    }
+
+    [Fact]
+    public void EmptyFieldsAreMarkedOnlyAfterATry()
+    {
+        var account = CreateAccount(new BitwardenClientConfiguration());
+        Assert.False(account.IsSomethingMissing);
+        account.SignInCommand.Execute(null);
+        Assert.True(account.IsSomethingMissing);
     }
 
     [Fact]
@@ -245,6 +274,7 @@ public sealed partial class ServerTrustTests
         account.AskSignOutCommand.Execute(null);
         Assert.Equal(["Forget and sign out", "Sign out"], _asked.Select(question => question.Yes));
         Assert.True(account.IsSignedIn);
+        Assert.DoesNotContain("could not read", _asked[1].Text); // there are no such files
 
         _asked[0].Run();
         Assert.Equal((false, true, true), (account.IsSignedIn, account.ShowsForm, configuration.asks_about_certificate_again));

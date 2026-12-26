@@ -42,7 +42,7 @@ public sealed partial class KnownLoginRow : ObservableObject
 
     public bool IsRemembered => Login.Memory is not null;
 
-    public string Where => Login.Problem ?? Login.Where;
+    public string Where => Login.Problem is null ? Login.Where : "This rule cannot be read. See the page Rules.";
 
     public string From => Login.From switch
     {

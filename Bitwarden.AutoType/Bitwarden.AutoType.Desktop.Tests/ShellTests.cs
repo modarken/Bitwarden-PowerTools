@@ -135,7 +135,7 @@ public sealed class ShellTests
             "offline-empty" => AppStatusTests.Retrying(BitwardenFailureKind.NetworkUnavailable, logins: null) with { LastSuccess = null },
             "answer-unknown" => AppStatusTests.Retrying(BitwardenFailureKind.CertificateExpired),
             "too-old" => AppStatusTests.Stopped(BitwardenFailureKind.UnsupportedEncryption),
-            "address" => AppStatusTests.Stopped(BitwardenFailureKind.SignInForAnotherServer),
+            "address" => AppStatusTests.Stopped(BitwardenFailureKind.AddressNeedsHttps),
             "too-little" => AppStatusTests.Stopped(BitwardenFailureKind.KeyDerivationTooWeak),
             "points-elsewhere" => AppStatusTests.Retrying(BitwardenFailureKind.RedirectedToAnotherAddress),
             "certificate" => AppStatusTests.Retrying(BitwardenFailureKind.CertificateNoLongerTrusted),
@@ -211,7 +211,7 @@ public sealed class ShellTests
             switch (name)
             {
                 case "bad-rule":
-                    _vault = _vault! with { BrokenRules = [new BrokenRule("Print server", "PRINT\\admin", "This rule cannot be read. Invalid pattern '^Print (server' at offset 14. Not enough )'s.")] };
+                    _vault = _vault! with { BrokenRules = [new BrokenRule("Print server", "PRINT\\admin", "The title pattern has an open bracket. Close it with ) or remove it. Correct it in your vault.")] };
                     break;
                 case "long":
                     _places.Remember(new Place(@"C:\Program Files\Archive\archivebrowser.exe", "x"), "long", LongTitle, wasAll: true);
@@ -283,6 +283,7 @@ public sealed class ShellTests
         ], rows.Select(row => (row.Login.Name, row.Where, row.Login.How, row.From)));
         Assert.Equal(@"C:\Program Files\Harbour VPN\harbourvpn.exe, window “Harbour VPN”. Last typed today, 09:50.".Replace("09:50", Now.LocalDateTime.ToString("t")), rows[2].Details);
         Assert.False(rows[1].CanTypeAtOnce);
+        Assert.Equal([null, null, null, null, "More than one login fits this window."], rows.Select(row => row.Login.Reason));
     }
 
     [Fact]
@@ -340,7 +341,7 @@ public sealed class ShellTests
         Assert.Equal(SearchCover.AllLogins, logins.Cover.Cover);
         logins.Cover = LoginsViewModel.Covers[2];
         Assert.Equal((SearchCover.RulesOnly, 1), (_settings.SearchCover, _saves));
-        Assert.StartsWith("Rests", logins.Rows.First(row => row.Login.Name == "Harbour VPN").Login.How);
+        Assert.StartsWith("Not used", logins.Rows.First(row => row.Login.Name == "Harbour VPN").Login.How);
     }
 
     [Theory]
@@ -433,6 +434,61 @@ public sealed class ShellTests
             shown.Resize(760, 448);
             Assert.True(shell.IsNarrow);
             Assert.DoesNotContain("About and updates", Ui.Texts(shown.View));
+        });
+    }
+
+    /// <summary>Where the keyboard is has to be seen on everything that it can reach.</summary>
+    [Theory]
+    [InlineData("main")]
+    [InlineData("button")]
+    [InlineData("switch")]
+    [InlineData("menu")]
+    [InlineData("field")]
+    [InlineData("choice")]
+    public void TheFocusIsDrawn(string name)
+    {
+        KnowSomeLogins();
+        _state.Set(AppStatusTests.Stopped(BitwardenFailureKind.ApiKeyRejected));
+        Ui.Draw($"focus-{name}", () =>
+        {
+            var shell = CreateShell();
+            shell.Go(name is "field" or "choice" ? PageKind.Logins : PageKind.Home);
+            return new ShellView(shell);
+        }, 960, 612, then: view =>
+        {
+            Control control = name switch
+            {
+                "main" => Ui.Find<Button>(view).First(button => button.IsVisible && button.Content as string == "Sign in again"),
+                "button" => Ui.Find<Button>(view).First(button => button.IsVisible && button.Content as string == "Try once more"),
+                "switch" => Ui.Find<CheckBox>(view).First(box => box.IsVisible),
+                "menu" => Ui.Find<ListBoxItem>(view).First(item => item.IsVisible),
+                "field" => Ui.Find<TextBox>(view).First(box => box.IsVisible),
+                _ => Ui.Find<ComboBox>(view).Single(),
+            };
+            Assert.True(control.Focus() && control.IsKeyboardFocused);
+            return null;
+        });
+    }
+
+    [Fact]
+    public void TheOpenChoiceIsDrawn()
+    {
+        KnowSomeLogins();
+        Ui.Draw("logins-choice", () =>
+        {
+            var shell = CreateShell();
+            shell.Go(PageKind.Logins);
+            return new ShellView(shell);
+        }, 960, 612, then: view =>
+        {
+            var box = Ui.Find<ComboBox>(view).Single();
+            box.IsDropDownOpen = true;
+            Ui.Settle();
+            var list = (FrameworkElement)((Popup)box.Template.FindName("PART_Popup", box)).Child;
+
+            // It is wider than the box, which stands at the right edge of the window.
+            Assert.InRange(list.PointToScreen(new Point(list.ActualWidth, 0)).X - box.PointToScreen(new Point(box.ActualWidth, 0)).X, -1, 1);
+            return list;
         });
     }
 

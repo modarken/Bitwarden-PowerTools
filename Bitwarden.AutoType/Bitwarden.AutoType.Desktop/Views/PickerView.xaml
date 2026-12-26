@@ -67,7 +67,7 @@
             </Grid.RowDefinitions>
 
             <DockPanel Margin="20,14,20,10">
-                <views:Icon Kind="Window" Size="22" Line="1.6" Foreground="{DynamicResource Brush.TextSoft}" Margin="0,0,12,0" />
+                <views:Icon Kind="Window" Size="22" Line="1.6" Foreground="{DynamicResource Brush.TextSoft}" Margin="0,0,12,0" VerticalAlignment="Center" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Program}" Style="{StaticResource Text.Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="130" Margin="12,0,0,0" VerticalAlignment="Center" />
                 <StackPanel>
                     <TextBlock Text="Type into this window" Style="{StaticResource Text.Small}" />
@@ -78,7 +78,7 @@
             <Grid Grid.Row="1" Margin="20,0,20,6">
                 <TextBox x:Name="Search" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" Padding="30,5,8,5" AutomationProperties.Name="{Binding SearchHint}" />
                 <views:Icon Kind="Search" Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />
-                <TextBlock Text="{Binding SearchHint}" Margin="34,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                <TextBlock Text="{Binding SearchHint}" Margin="32,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Soft}">
                             <Setter Property="TextWrapping" Value="NoWrap" />
@@ -97,7 +97,7 @@
                 <ScrollViewer x:Name="Scroller" MaxHeight="340" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="0,0,0,7">
                     <ItemsControl x:Name="List" ItemsSource="{Binding Lines}" Focusable="False" AutomationProperties.Name="Logins" />
                 </ScrollViewer>
-                <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Text.Soft}" Margin="20,12,20,20" Visibility="{Binding EmptyText, Converter={StaticResource ShownWhen}}" />
+                <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Text.Soft}" Margin="20,12,20,28" Visibility="{Binding EmptyText, Converter={StaticResource ShownWhen}}" />
             </StackPanel>
 
             <Border Grid.Row="3" BorderBrush="{DynamicResource Brush.Line}" BorderThickness="0,1,0,0" Background="{DynamicResource Brush.SurfaceLow}">
@@ -173,8 +173,20 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="{x:Type services:Piece}">
-                            <TextBlock Style="{StaticResource Text}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                       Text="{Binding Converter={x:Static views:PieceNameConverter.Instance}}" />
+                            <StackPanel>
+                                <!-- The previous password is no field. The line reaches over the room around the text. -->
+                                <Border x:Name="Line" Height="1" Margin="-12,-7,-12,7" Background="{DynamicResource Brush.Line}" Visibility="Collapsed" />
+                                <TextBlock Style="{StaticResource Text}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                           Text="{Binding Converter={x:Static views:PieceNameConverter.Instance}}" />
+                            </StackPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Kind}" Value="{x:Static services:PieceKind.PreviousPassword}">
+                                    <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
+                                    <Setter TargetName="Line" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

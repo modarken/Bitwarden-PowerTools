@@ -40,6 +40,9 @@ public sealed partial class AboutViewModel : PageViewModel
         }
     }
 
+    /// <summary>Another copy never looks, so there is nothing to switch.</summary>
+    public bool IsInstalled => _updates.IsInstalled;
+
     public string Headline => !_updates.IsInstalled ? "This copy does not look for new versions" : Update.State switch
     {
         UpdateState.Looking => "Looking for a new version",
@@ -56,7 +59,7 @@ public sealed partial class AboutViewModel : PageViewModel
     public string Text => !_updates.IsInstalled ? "Only a copy that was set up with the installer can be updated." : Update.State switch
     {
         UpdateState.Available => $"To install it, {AppName.Visible} closes for a moment and starts again.",
-        UpdateState.Loaded => $"{AppName.Visible} closes for a moment and starts again. Or it installs the next time you start it.",
+        UpdateState.Loaded => "Restart now, or it installs at the next start.",
         UpdateState.LookFailed => $"GitHub did not answer. {LastLook}",
         UpdateState.LoadFailed => "GitHub did not answer. Your version keeps working.",
         UpdateState.InstallFailed => "Your version keeps working. Exit it and start it again to try once more.",

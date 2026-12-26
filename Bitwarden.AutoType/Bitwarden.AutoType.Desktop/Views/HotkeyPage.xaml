@@ -21,7 +21,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Foreground="{DynamicResource Brush.Text}">
-        <StackPanel>
+        <StackPanel Style="{StaticResource Page}">
             <TextBlock Text="Press it while the cursor is in the user name field of a sign-in window." Style="{StaticResource Text.Soft}" Margin="0,-4,0,12" />
             <Border x:Name="Recorder" Focusable="True" FocusVisualStyle="{x:Null}" Padding="28" AutomationProperties.Name="The new hotkey"
                     PreviewKeyDown="Recorder_KeyDown" PreviewKeyUp="Recorder_KeyUp">

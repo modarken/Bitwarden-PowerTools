@@ -19,12 +19,12 @@ public class SyncStatusTextTests
     };
 
     [Fact]
-    public void EveryReasonIsOnePlainSentence()
+    public void EveryReasonIsMadeOfPlainSentences()
     {
         var texts = Enum.GetValues<BitwardenFailureKind>().Select(kind => SyncFailureText.Describe(kind)).ToList();
 
         Assert.Equal(texts.Count, texts.Distinct().Count());
-        Assert.All(texts, text => Assert.Matches(@"^[A-Z][^.!?]*(\.\d[^.!?]*)*\.$", text));
+        Assert.All(texts, text => Assert.Matches(@"^[A-Z][^.!?]*(\.\d[^.!?]*)*\.( [A-Z][^.!?]*\.)*$", text));
     }
 
     [Fact]

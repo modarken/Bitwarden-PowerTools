@@ -7,6 +7,9 @@ namespace Bitwarden.AutoType.Desktop.Services;
 /// <summary>The words for each state. What the server or the certificate is about comes from <see cref="SyncFailureText"/>.</summary>
 public static class StatusText
 {
+    public const string OtherCertificate = "This is not the certificate your server had";
+    public const string PointsElsewhere = "Your server points to another address";
+
     private static readonly StatusButton TryNow = new("Try now", AppAction.GetLogins);
     private static readonly StatusButton TryAgain = new("Try once more", AppAction.GetLogins);
     private static readonly StatusButton SignInAgain = new("Sign in again", AppAction.SignIn, IsMain: true);
@@ -17,10 +20,10 @@ public static class StatusText
         var sync = situation.Sync;
         var hasLogins = situation.Logins is > 0;
         var message = sync.Message ?? "";
-        var lastAnswer = situation.LastSuccess is { } last ? $"The last good answer came {TimeText.SayWithOn(last, now)}." : "";
+        var lastAnswer = situation.LastSuccess is { } last ? $"Last worked {TimeText.SayWithOn(last, now)}." : "";
         var from = situation.LastSuccess is { } success ? TimeText.Say(success, now) : null;
         var since = from is null ? "" : $"Since {from}. ";
-        var stillWork = hasLogins && from is not null ? $"Your logins from {from}, still work." : hasLogins ? "Your logins still work." : "Nothing can be typed until it answers.";
+        var stillWork = hasLogins && from is not null ? $"Logins from {from}, still work." : hasLogins ? "Your logins still work." : "Nothing can be typed until it answers.";
         var nextTry = sync.NextAttempt is { } next ? $"{AppName.Visible} tries again by itself, next at {next.LocalDateTime:t}." : "";
         var mayBeOld = hasLogins ? $"{since}Logins may be out of date." : $"{since}Nothing can be typed.";
 
@@ -69,7 +72,7 @@ public static class StatusText
                 Tone = Tone.Quiet,
                 Icon = IconKind.User,
                 Headline = "Sign in to begin",
-                Text = $"{AppName.Visible} types the logins from your vault into other programs when you press a hotkey.",
+                Text = $"{AppName.Visible} types your logins into other programs when you press a hotkey.",
                 Short = "You are not signed in.",
                 Buttons = [new StatusButton("Sign in", AppAction.SignIn, IsMain: true)],
             },
@@ -88,6 +91,14 @@ public static class StatusText
                 Text = Join(message, lastAnswer, hasLogins ? "Sign in again to get your logins up to date." : "Nothing can be typed until you sign in again."),
                 Short = mayBeOld,
                 Buttons = [SignInAgain, TryAgain],
+            },
+            AppCondition.SignInCleared when sync.Reason == BitwardenFailureKind.SignInForAnotherServer => status with
+            {
+                Icon = IconKind.User,
+                Headline = "Please sign in again",
+                Text = $"The saved sign-in belongs to another server address. {AppName.Visible} does not send it to the new one.",
+                Short = mayBeOld,
+                Buttons = [SignInAgain],
             },
             AppCondition.SignInCleared => status with
             {
@@ -118,14 +129,14 @@ public static class StatusText
                 Headline = "The server asks for something unsafe",
                 Text = Join(message, lastAnswer),
                 Short = mayBeOld,
-                Buttons = [OpenAccount, TryAgain],
+                Buttons = [TryAgain],
             },
             AppCondition.PointsElsewhere => status with
             {
                 Tone = Tone.Amber,
                 Icon = IconKind.Lock,
-                Headline = "Your server points to another address",
-                Text = message,
+                Headline = PointsElsewhere,
+                Text = SyncFailureText.GetRest(message),
                 Short = stillWork,
                 Buttons = [OpenAccount, TryNow],
             },
@@ -133,7 +144,7 @@ public static class StatusText
             {
                 Tone = Tone.Amber,
                 Icon = IconKind.Lock,
-                Headline = "This is not the certificate your server had",
+                Headline = OtherCertificate,
                 Text = $"You may be in a network that asks for a sign-in first, or somebody pretends to be your server. {AppName.Visible} sends nothing and tries again by itself.",
                 Short = stillWork,
                 Buttons = [TryNow],
@@ -143,7 +154,7 @@ public static class StatusText
                 Tone = Tone.Amber,
                 Icon = IconKind.CloudOff,
                 Headline = IsSilent(sync) ? "The server cannot be reached" : "The logins cannot be updated",
-                Text = Join(IsSilent(sync) ? "" : message, hasLogins ? "Your logins still work." : "Nothing can be typed until it answers.", nextTry,
+                Text = Join(IsSilent(sync) ? "" : nextTry.Length > 0 ? WithoutNextTry(message) : message, hasLogins ? "Your logins still work." : "Nothing can be typed until it answers.", nextTry,
                     IsSilent(sync) && !hasLogins ? "Check the network, or open your web vault to see whether it works there." : ""),
                 Short = stillWork,
                 Buttons = [TryNow],
@@ -161,8 +172,7 @@ public static class StatusText
                 Tone = Tone.Quiet,
                 Icon = IconKind.List,
                 Headline = "There are no logins to type",
-                Text = $"Your vault has none that {AppName.Visible} can read."
-                    + (situation.OrganizationLogins > 0 ? " Logins of an organization cannot be read yet." : ""),
+                Text = $"{AppName.Visible} found none that it can read." + (situation.OrganizationLogins > 0 ? " It cannot read logins of an organization yet." : ""),
                 Short = "Your vault has none for you.",
                 Buttons = [new StatusButton("Get logins now", AppAction.GetLogins)],
             },
@@ -176,11 +186,12 @@ public static class StatusText
     {
         var message = situation.Sync.Message ?? "";
         var effect = situation.Logins is > 0 ? "Your logins may be out of date." : "Nothing can be typed.";
-        var last = situation.LastSuccess is { } success ? $"The last good answer of the server came {TimeText.SayWithOn(success, now)}." : "";
+        var last = situation.LastSuccess is { } success ? $"Last worked {TimeText.SayWithOn(success, now)}." : "";
         return status.Condition switch
         {
             AppCondition.Refused when isReminder => ("Still not signed in", Join(last, effect, "Click here to sign in.")),
             AppCondition.Refused => ("Please sign in again", Join(message, effect, "Click here to sign in.")),
+            AppCondition.SignInCleared when situation.Sync.State == SyncState.Stopped => (status.Headline, Join(status.Text, effect, "Click here.")),
             AppCondition.SignInCleared => (status.Headline, "The settings of your account were changed. Nothing can be typed until you sign in. Click here."),
             AppCondition.QuestionWaits => (status.Headline, Join(message, "Click here.")),
             AppCondition.HotkeyTaken => (status.Headline, $"Another program uses {situation.Hotkey}. Click here to choose a different one."),
@@ -190,6 +201,9 @@ public static class StatusText
         };
     }
 
+    /// <summary>The time of the next try follows, and that sentence says it better.</summary>
+    private static string WithoutNextTry(string message) => message.Replace(" and tries again.", ".", StringComparison.Ordinal).Replace(" before it tries again.", ".", StringComparison.Ordinal);
+
     /// <summary>The server gave no answer at all. Any other fault has a sentence that says more.</summary>
     private static bool IsSilent(SyncStatus sync) => sync.Reason is BitwardenFailureKind.NetworkUnavailable or BitwardenFailureKind.ServerUnavailable;
 
@@ -197,7 +211,7 @@ public static class StatusText
     {
         var sync = situation.Sync;
         var last = situation.LastSuccess is { } success ? TimeText.Say(success, now) : null;
-        var lastAnswer = last is null ? "" : $"Last good answer {last}.";
+        var lastAnswer = situation.LastSuccess is { } good ? $"Last worked {TimeText.SayWithOn(good, now)}." : "";
         return sync switch
         {
             { State: SyncState.NotConfigured } => Bad("Needed once."),
@@ -205,14 +219,17 @@ public static class StatusText
             { State: SyncState.Stopped } => IsTooOld(sync.Reason) ? Bad(Join("Not possible with this version.", lastAnswer))
                 : sync.Reason switch
                 {
-                    BitwardenFailureKind.AddressNotValid or BitwardenFailureKind.AddressNeedsHttps or BitwardenFailureKind.SignInForAnotherServer => Bad(Join("Stopped until the address is right.", lastAnswer)),
-                    BitwardenFailureKind.KeyDerivationTooWeak => Bad(Join("Stopped before anything was sent.", lastAnswer)),
+                    BitwardenFailureKind.AddressNotValid or BitwardenFailureKind.AddressNeedsHttps => Bad(Join("Stopped until the address is right.", lastAnswer)),
+                    BitwardenFailureKind.SignInForAnotherServer => Bad(Join("Stopped before anything was sent.", lastAnswer)),
+                    BitwardenFailureKind.KeyDerivationTooWeak => Bad(Join("Stopped before your password was used.", lastAnswer)),
                     _ => Bad($"Refused. {AppName.Visible} does not try again by itself."),
                 },
             { State: SyncState.Retrying, NeedsAttention: true } => sync.Reason switch
             {
-                BitwardenFailureKind.CertificateNoLongerTrusted or BitwardenFailureKind.CertificateExpired or BitwardenFailureKind.RedirectedToAnotherAddress => Wait(Join("Stopped before anything was sent.", lastAnswer)),
-                _ => Wait(last is null ? $"No good answer since {AppName.Visible} started." : $"No good answer since {last}."),
+                BitwardenFailureKind.CertificateNoLongerTrusted or BitwardenFailureKind.CertificateExpired => Wait(Join("Stopped before anything was sent.", lastAnswer)),
+                BitwardenFailureKind.RedirectedToAnotherAddress => Wait(Join("Nothing was sent to the other address.", lastAnswer)),
+                _ when IsSilent(sync) => Wait($"No answer since {last ?? $"{AppName.Visible} started"}."),
+                _ => Wait(last is null ? $"It has not worked since {AppName.Visible} started." : lastAnswer),
             },
             _ when last is not null && sync.State != SyncState.Connecting => new StatusRow(Tone.Good, IconKind.Check, $"The server answered {last}."),
             _ => new StatusRow(Tone.Quiet, IconKind.Sync, "Waiting for the server."),
@@ -227,10 +244,10 @@ public static class StatusText
         {
             return sync switch
             {
-                { State: SyncState.NotConfigured } => Bad("There are none on this PC until you sign in."),
-                { Question: not null } => Bad("There are none on this PC until you answer."),
-                { State: SyncState.Stopped } => Bad("There are none on this PC until the sign-in works."),
-                { State: SyncState.Retrying, NeedsAttention: true } => Bad("There are none on this PC until the server answers."),
+                { State: SyncState.NotConfigured } => Bad("There are no logins on this PC until you sign in."),
+                { Question: not null } => Bad("There are no logins on this PC until you answer."),
+                { State: SyncState.Stopped } => Bad("There are no logins on this PC until the sign-in works."),
+                { State: SyncState.Retrying, NeedsAttention: true } => Bad("There are no logins on this PC until the server answers."),
                 _ => new StatusRow(Tone.Quiet, IconKind.Sync, "Not here yet."),
             };
         }

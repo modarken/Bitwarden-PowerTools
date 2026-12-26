@@ -50,7 +50,7 @@ public class NoteTests
     public void AdministratorNoteComesOnEveryPressAndStays()
     {
         Press();
-        Assert.Equal("“Server Console” needs administrator rights, and VaultHand does not have them. After the restart, press the hotkey again.", _screen.Open!.Text);
+        Assert.Equal("“Server Console” needs administrator rights, and VaultHand has none. Restart it, then press the hotkey again.", _screen.Open!.Text);
         Assert.Equal(Window.Handle, _screen.Place.Window);
         Assert.Equal(["Restart as administrator", "Close"], _screen.Open.Buttons.Select(button => button.Text));
 
@@ -77,13 +77,26 @@ public class NoteTests
         Press(HotkeyOutcome.Typed);
         Assert.Equal("Typed, but from an old copy", _screen.Open!.Title);
         _screen.Answer(_screen.Open.Buttons[0]);
-        Assert.Equal(["OpenAccount"], _opened);
+        Assert.Equal(["SignIn"], _opened);
 
         Press(HotkeyOutcome.Typed);
         Assert.Null(_screen.Open);
         _clock.Advance(TimeSpan.FromDays(1));
         Press(HotkeyOutcome.Typed);
         Assert.NotNull(_screen.Open);
+    }
+
+    /// <summary>A new sign-in is offered only where it helps.</summary>
+    [Theory]
+    [InlineData(BitwardenFailureKind.ApiKeyRejected, SyncState.Stopped, "Sign in again")]
+    [InlineData(BitwardenFailureKind.SignInForAnotherServer, SyncState.Stopped, "Sign in again")]
+    [InlineData(BitwardenFailureKind.KeyDerivationTooWeak, SyncState.Stopped, "Open Account")]
+    [InlineData(BitwardenFailureKind.NetworkUnavailable, SyncState.Retrying, "Open Account")]
+    public void WithoutLoginsTheButtonIsTheWayOut(BitwardenFailureKind reason, SyncState state, string button)
+    {
+        _status = new SyncStatus(state, reason, "Reason.", ConsecutiveFailures: 3);
+        Press(HotkeyOutcome.NoLogins);
+        Assert.Equal(button, _screen.Open!.Buttons[0].Text);
     }
 
     [Fact]

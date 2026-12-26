@@ -181,9 +181,11 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
         // A mark with the path says more than one with the title.
         foreach (var mark in situation.Marks.OrderByDescending(mark => mark.IsForPath).Where(mark => !IsKnown(mark.Login.Id)))
         {
-            var remembered = rests ? null : situation.Remembered.FirstOrDefault(login => login.Id == mark.Login.Id);
+            // "Type at once" that is switched off counts also where the rest of the memory does not.
+            var memory = situation.Remembered.FirstOrDefault(login => login.Id == mark.Login.Id);
+            var remembered = rests ? null : memory;
             known.Add((CreateRow(index, mark.Login, LoginOrigin.Bitwarden, remembered, isFirstTime: !mark.IsForPath && !WasRun(remembered)),
-                !isShared && (mark.IsForPath ? remembered?.TypesAtOnce != false : MayTypeAtOnce(remembered))));
+                !isShared && (mark.IsForPath ? memory?.TypesAtOnce != false : MayTypeAtOnce(remembered))));
         }
 
         foreach (var remembered in rests ? [] : situation.Remembered)
@@ -205,12 +207,16 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
 
     private static PickerRequest CreateRequest(HotkeySituation situation, LoginIndex index, IReadOnlyList<PickerRow> known)
     {
+        // Otherwise people think that their pick was forgotten. Where a rule fits, it can be typed at once here too.
+        const string Heading = "Fit this window";
+        var knownHeading = IsShared(situation.Program) && !known.Any(row => row.Origin == LoginOrigin.Rule) ? $"{Heading}. In this program the list always comes first." : Heading;
         if (situation.Cover == SearchCover.RulesOnly)
         {
             return new PickerRequest(situation.Title, situation.Program, known, [], known)
             {
                 SearchedWords = known.Count == 1 ? "this login" : $"these {known.Count} logins",
-                SearchedHeading = "Fit this window",
+                KnownHeading = knownHeading,
+                SearchedHeading = Heading,
             };
         }
 
@@ -227,6 +233,7 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
                 (false, 1) => "your 1 favourite",
                 (false, var count) => $"your {count} favourites",
             },
+            KnownHeading = knownHeading,
             SearchedHeading = isAll ? "All logins" : "Favourites",
             HasUnreadableLogins = index.OrganizationLogins > 0,
         };

@@ -48,7 +48,7 @@
     </UserControl.Resources>
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Foreground="{DynamicResource Brush.Text}" Visibility="{Binding IsList, Converter={StaticResource ShownWhen}}">
-            <StackPanel>
+            <StackPanel Style="{StaticResource Page}">
                 <TextBlock Text="Rules" Style="{StaticResource Text.Heading1}" Margin="0,0,0,6" />
                 <TextBlock Text="You do not need a rule to type a login. Make one for special cases: another order of keys, a certain window of a program, or the same on all your PCs." Style="{StaticResource Text.Soft}" Margin="0,0,0,12" />
                 <Button Content="Make a rule" Command="{Binding MakeCommand}" Margin="0,0,0,12" />
@@ -69,10 +69,12 @@
             </StackPanel>
         </ScrollViewer>
         <DockPanel Visibility="{Binding IsMaking, Converter={StaticResource ShownWhen}}">
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Button DockPanel.Dock="Right" Content="Back to the rules" Command="{Binding BackCommand}" />
-                <TextBlock Text="{Binding Maker.Headline}" Style="{StaticResource Text.Heading1}" />
-            </DockPanel>
+            <Grid DockPanel.Dock="Top" Style="{StaticResource Page.Sides}">
+                <DockPanel Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Content="Back to the rules" Command="{Binding BackCommand}" />
+                    <TextBlock Text="{Binding Maker.Headline}" Style="{StaticResource Text.Heading1}" />
+                </DockPanel>
+            </Grid>
             <views:RuleMakerView DataContext="{Binding Maker}" />
         </DockPanel>
     </Grid>

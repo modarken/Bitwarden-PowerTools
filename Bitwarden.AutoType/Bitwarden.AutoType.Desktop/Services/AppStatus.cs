@@ -134,14 +134,7 @@ public sealed record AppStatus
 
         if (sync.State == SyncState.Stopped)
         {
-            // A reason that is not named here is shown as a refusal with its own sentence.
-            return sync.Reason switch
-            {
-                BitwardenFailureKind.AddressNotValid or BitwardenFailureKind.AddressNeedsHttps or BitwardenFailureKind.SignInForAnotherServer => AppCondition.AddressNeedsChange,
-                BitwardenFailureKind.KeyDerivationTooWeak => AppCondition.AsksForTooLittle,
-                BitwardenFailureKind.ClientVersionMissing or BitwardenFailureKind.UnsupportedEncryption or BitwardenFailureKind.UnsupportedKeyDerivation => AppCondition.TooOld,
-                _ => AppCondition.Refused,
-            };
+            return FindStopped(sync.Reason);
         }
 
         if (!situation.IsOn)
@@ -171,4 +164,20 @@ public sealed record AppStatus
             _ => AppCondition.Ready,
         };
     }
+
+    /// <summary>Only a new sign-in helps.</summary>
+    public static bool NeedsNewSignIn(SyncStatus sync)
+    {
+        return sync is { State: SyncState.Stopped, Question: null } && FindStopped(sync.Reason) is AppCondition.Refused or AppCondition.SignInCleared;
+    }
+
+    /// <summary>A reason that is not named here is shown as a refusal with its own sentence.</summary>
+    private static AppCondition FindStopped(BitwardenFailureKind? reason) => reason switch
+    {
+        BitwardenFailureKind.AddressNotValid or BitwardenFailureKind.AddressNeedsHttps => AppCondition.AddressNeedsChange,
+        BitwardenFailureKind.SignInForAnotherServer => AppCondition.SignInCleared,
+        BitwardenFailureKind.KeyDerivationTooWeak => AppCondition.AsksForTooLittle,
+        BitwardenFailureKind.ClientVersionMissing or BitwardenFailureKind.UnsupportedEncryption or BitwardenFailureKind.UnsupportedKeyDerivation => AppCondition.TooOld,
+        _ => AppCondition.Refused,
+    };
 }

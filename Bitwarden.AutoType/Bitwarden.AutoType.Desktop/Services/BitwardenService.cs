@@ -934,7 +934,10 @@ public class BitwardenService : WPFBackgroundService
     }
 
     /// <summary>Whether a file is left that can hold an old sign-in.</summary>
-    public bool HasOldSettings => _settingsFile is { HasUnreadableFiles: true } or { HasOldVersion: true };
+    public bool HasOldSettings => HasUnreadableFiles || _settingsFile is { HasOldVersion: true };
+
+    /// <summary>Whether signing out deletes files that nobody could read.</summary>
+    public bool HasUnreadableFiles => _settingsFile is { HasUnreadableFiles: true };
 
     public byte[]? GetEncryptionKey()
     {

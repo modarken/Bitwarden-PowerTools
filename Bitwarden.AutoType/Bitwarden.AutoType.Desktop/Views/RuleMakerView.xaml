@@ -16,7 +16,9 @@
                 <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
                 <Setter Property="FontSize" Value="13" />
                 <Setter Property="TextWrapping" Value="Wrap" />
-                <Setter Property="MaxHeight" Value="92" />
+                <Setter Property="TextBlock.LineHeight" Value="18" />
+                <Setter Property="TextBlock.LineStackingStrategy" Value="BlockLineHeight" />
+                <Setter Property="MaxHeight" Value="102" />
                 <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
                 <Setter Property="SpellCheck.IsEnabled" Value="False" />
             </Style>
@@ -30,7 +32,7 @@
                     <TextBlock Text="{Binding Label}" Style="{StaticResource Text}" VerticalAlignment="Center" />
                     <TextBox Grid.Column="1" Text="{Binding Pattern, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Code}" AutomationProperties.Name="{Binding Label}" />
                     <TextBlock x:Name="Any" Grid.Column="1" Text="any" Style="{StaticResource Text.Soft}" FontFamily="{StaticResource Font.Mono}" FontSize="13" Margin="11,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed" />
-                    <Border x:Name="Wrong" Grid.Column="1" BorderThickness="1.5" CornerRadius="5" BorderBrush="{DynamicResource Brush.Red}" IsHitTestVisible="False" Visibility="Collapsed" />
+                    <Border x:Name="Wrong" Grid.Column="1" Style="{StaticResource Frame.Wrong}" Visibility="Collapsed" />
                     <Button Grid.Column="2" Style="{StaticResource Button.Icon}" BorderBrush="{DynamicResource Brush.Line}" Margin="8,0,0,0" VerticalAlignment="Center"
                             Command="{Binding DataContext.TakeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="Take it from the window you picked" AutomationProperties.Name="Take it from the window you picked">
                         <views:Icon Kind="Target" Size="15" />
@@ -65,7 +67,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Foreground="{DynamicResource Brush.Text}">
-        <StackPanel>
+        <StackPanel Style="{StaticResource Page}">
             <TextBlock Text="{Binding Introduction}" Style="{StaticResource Text.Soft}" Margin="0,0,0,12" />
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -105,7 +107,21 @@
                     <ItemsControl ItemsSource="{Binding Includes, Mode=OneTime}" ItemTemplate="{StaticResource Part}" Focusable="False" />
                     <ToggleButton Style="{StaticResource Link}" IsChecked="{Binding ShowsExceptions}">
                         <StackPanel Orientation="Horizontal">
-                            <views:Icon Kind="Down" Size="15" Margin="0,3,8,0" VerticalAlignment="Top" />
+                            <views:Icon Kind="Down" Size="15" Margin="0,3,8,0" VerticalAlignment="Top" RenderTransformOrigin="0.5,0.5">
+                                <views:Icon.Style>
+                                    <Style TargetType="views:Icon">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ShowsExceptions}" Value="True">
+                                                <Setter Property="RenderTransform">
+                                                    <Setter.Value>
+                                                        <RotateTransform Angle="180" />
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </views:Icon.Style>
+                            </views:Icon>
                             <TextBlock Text="Except when (title, program or class)" LineHeight="20" />
                         </StackPanel>
                     </ToggleButton>
@@ -158,8 +174,7 @@
                                     <DataTrigger Binding="{Binding IsDone}" Value="True">
                                         <Setter Property="Foreground" Value="{DynamicResource Brush.OnAccent}" />
                                         <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
-                                        <Setter Property="BorderThickness" Value="0" />
-                                        <Setter Property="Padding" Value="9,5" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
                                         <Setter Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -183,10 +198,7 @@
                     </Button>
                 </StackPanel>
             </Grid>
-            <DockPanel Margin="0,12,0,0">
-                <Button DockPanel.Dock="Right" Content="Add the program" Style="{StaticResource Button.Main}" Command="{Binding AddProgramCommand}" Margin="8,0,0,0" Visibility="{Binding Advice.OffersProgram, Converter={StaticResource ShownWhen}}" />
-                <ContentControl Content="{Binding Advice}" ContentTemplate="{StaticResource Template.Advice}" Focusable="False" />
-            </DockPanel>
+            <ContentControl Content="{Binding Advice}" ContentTemplate="{StaticResource Template.Advice}" Focusable="False" Margin="0,12,0,0" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

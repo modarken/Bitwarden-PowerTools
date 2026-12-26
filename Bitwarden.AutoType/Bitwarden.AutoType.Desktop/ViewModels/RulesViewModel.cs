@@ -44,7 +44,7 @@ public sealed partial class RulesViewModel : PageViewModel
 
     public string EmptyTitle => HasVault ? "There are no rules" : "Your rules are not here yet";
 
-    public string EmptyText => HasVault ? $"{AppName.Visible} remembers what you pick after the hotkey. You see it on the page Logins." : "They come from your vault.";
+    public string EmptyText => HasVault ? $"{AppName.Visible} remembers what you pick after the hotkey. You see it on the page Logins." : "They come with your logins, after the server has answered.";
 
     private int TitleOnly => Rows.Count(row => row.CorrectCommand is not null);
 

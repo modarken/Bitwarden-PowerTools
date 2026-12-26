@@ -23,6 +23,9 @@ public sealed record KnownLogin(string Name, string User, string Where, string H
 {
     private const string AtOnce = "Types at once";
 
+    /// <summary>Why the list comes first, where nobody can see it from the rest. Null otherwise.</summary>
+    public string? Reason { get; init; }
+
     /// <summary>Set for what was remembered.</summary>
     public (Place Place, RememberedLogin Login)? Memory { get; init; }
 
@@ -42,7 +45,7 @@ public sealed record KnownLogin(string Name, string User, string Where, string H
     /// <summary>All logins that AutoType knows a program for, in the order of their names.</summary>
     public static IReadOnlyList<KnownLogin> Read(HotkeyVault vault, PlaceMemory memory, SearchCover cover)
     {
-        const string List = "Shows the list first", Rests = "Rests, because the search is set to “Rules only”";
+        const string List = "Shows the list first", Rests = "Not used with “Rules only”";
         var found = new List<KnownLogin>();
         var places = memory.Places.Select(place => (place.Place, Logins: place.Logins.Where(login => vault.Index.Find(login.Id) is not null).ToList())).ToList();
 
@@ -50,7 +53,11 @@ public sealed record KnownLogin(string Name, string User, string Where, string H
         {
             var hasOthers = vault.Rules.Any(other => other.Cipher.Id != rule.Cipher.Id && HasSameWindows(other.Field, rule.Field))
                 || (cover != SearchCover.RulesOnly && places.Any(place => place.Logins.Any(login => login.Id != rule.Cipher.Id && Fits(rule, place.Place, login))));
-            found.Add(new KnownLogin(rule.Field.Name ?? "", rule.Field.UserName ?? "", RuleText.Describe(rule.Field), hasOthers ? List : AtOnce, KnownFrom.Rule) { Rule = rule.Field });
+            found.Add(new KnownLogin(rule.Field.Name ?? "", rule.Field.UserName ?? "", RuleText.Describe(rule.Field), hasOthers ? List : AtOnce, KnownFrom.Rule)
+            {
+                Rule = rule.Field,
+                Reason = hasOthers ? "More than one login fits this window." : null,
+            });
         }
 
         found.AddRange(vault.BrokenRules.Select(rule => new KnownLogin(rule.Name, rule.User, "", "", KnownFrom.Rule) { Problem = rule.Problem }));

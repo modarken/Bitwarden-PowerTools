@@ -109,6 +109,28 @@ public class HotkeyDecisionTests
         Assert.Equal(HotkeyStep.Type, HotkeyDecision.Decide(situation with { Index = index, Recent = next, Program = "someprogram" }).Step);
     }
 
+    /// <summary>A rule can type at once there too, so the sentence would be wrong with one.</summary>
+    [Fact]
+    public void TheListSaysWhereItAlwaysComesFirst()
+    {
+        const string Always = "Fit this window. In this program the list always comes first.";
+        var situation = Plain with { Remembered = [new("1") { Titles = ["Welcome"] }] };
+        Assert.Equal(Always, Choose(situation with { Program = "chrome" }).KnownHeading);
+        Assert.Equal("Fit this window", Choose(situation with { Program = "chrome", Rules = [Rule("2")] }).KnownHeading);
+        Assert.Equal("Fit this window", Choose(situation with { Remembered = [new("1") { Titles = ["Another"] }] }).KnownHeading);
+    }
+
+    /// <summary>The user switched it off, and "Rules only" is no reason to forget that.</summary>
+    [Theory]
+    [InlineData(SearchCover.AllLogins)]
+    [InlineData(SearchCover.RulesOnly)]
+    public void ALoginThatShallNotTypeAtOnceNeverDoes(SearchCover cover)
+    {
+        var situation = Plain with { Cover = cover, Marks = [new(Index.Find("1")!, IsForPath: true)] };
+        Assert.Equal(HotkeyStep.Type, HotkeyDecision.Decide(situation).Step);
+        Assert.Equal(HotkeyStep.Choose, HotkeyDecision.Decide(situation with { Remembered = [new("1") { TypesAtOnce = false }] }).Step);
+    }
+
     [Fact]
     public void AnEmptyTitleNeverCountsAsTheSame()
     {

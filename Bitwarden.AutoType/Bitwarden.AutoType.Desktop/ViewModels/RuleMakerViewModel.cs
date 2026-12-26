@@ -221,7 +221,8 @@ public sealed partial class RuleMakerViewModel : ObservableObject
     };
 
     /// <summary>What is wrong with a pattern, or null.</summary>
-    internal static string? FindProblem(string? pattern)
+    /// <param name="saysDetails">For a mistake that has no sentence of its own: what .NET says about it, in English and with the pattern.</param>
+    internal static string? FindProblem(string? pattern, bool saysDetails = true)
     {
         if (string.IsNullOrWhiteSpace(pattern))
         {
@@ -242,7 +243,7 @@ public sealed partial class RuleMakerViewModel : ObservableObject
                 RegexParseError.UnterminatedBracket => "has an open bracket. Close it with ] or remove it.",
                 RegexParseError.QuantifierAfterNothing or RegexParseError.NestedQuantifiersNotParenthesized => "has a *, + or ? in a wrong place. Write \\*, \\+ or \\? for the character itself.",
                 RegexParseError.UnescapedEndingBackslash => "ends with a \\. Write \\\\ for the character itself.",
-                _ => $"cannot be read. {e.Message}",
+                _ => saysDetails ? $"cannot be read. {e.Message}" : "has a mistake.",
             };
         }
     }
@@ -280,10 +281,17 @@ public sealed partial class RuleMakerViewModel : ObservableObject
         }
 
         (Advice, var canUse) = Judge();
-        Value = canUse ? JsonSerializer.Serialize(CreateRule(), Format) : "";
+        Value = canUse ? Write(CreateRule()) : "";
         WasValueCopied = false;
         OnPropertyChanged(nameof(CanCopy));
         OnPropertyChanged(nameof(IsDone));
+    }
+
+    /// <summary>With a space between two parts, so that a narrow field breaks the line there.</summary>
+    private static string Write(AutoTypeCustomField rule)
+    {
+        var parts = JsonSerializer.SerializeToNode(rule, Format)!.AsObject().Select(part => $"{JsonSerializer.Serialize(part.Key)}:{part.Value!.ToJsonString(Format)}");
+        return $"{{{string.Join(", ", parts)}}}";
     }
 
     private (RuleAdvice Advice, bool CanUse) Judge()

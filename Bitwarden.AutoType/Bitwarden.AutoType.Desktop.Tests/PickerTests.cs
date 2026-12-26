@@ -67,6 +67,15 @@ public class PickerTests
         Assert.Single(_choices);
     }
 
+    [Fact]
+    public void WhatWasJustTypedHasAGroupOfItsOwn()
+    {
+        var model = Open(Request([Main with { IsJustTyped = true }, Company]));
+        Assert.Equal(["Just typed here", "Fit this window", "Guesses from the name of the window"], model.Lines.OfType<PickerHeading>().Select(heading => heading.Text));
+        Assert.Equal([1, 2, 3], model.Lines.OfType<PickerItem>().Select(item => item.Number));
+        Assert.Equal([Main.Login.Name, Company.Login.Name, Guess.Login.Name], Names(model));
+    }
+
     [Theory]
     [InlineData(Key.Enter, ModifierKeys.None, PieceKind.All)]
     [InlineData(Key.Enter, ModifierKeys.Control, PieceKind.All)]

@@ -23,30 +23,30 @@ public static class ServerQuestionText
                 $"The address of {http.Server} starts with http, not https. Anybody on the way to the server can read your sign-in and use it. {AppName.Visible} sends nothing to it until you agree.",
                 string.Empty,
                 "Say yes only if you trust the whole network between this PC and the server. It is better to set up https on the server.",
-                "Yes, Use http"),
+                "Yes, use http"),
             WeakerKeyQuestion weaker => new ServerQuestionInfo(
                 "Did you lower the protection of your master password?",
                 "The server asks for a weaker key setting for this account than before. A false server does this to find out your master password.",
                 $"Before: {Number(weaker.KnownIterations)} iterations\nNow: {Number(weaker.AskedIterations)} iterations",
                 "Say yes only if you changed the key setting (KDF iterations) of your account yourself.",
-                "Yes, I Lowered It"),
+                "Yes, I lowered it"),
             _ => throw new ArgumentOutOfRangeException(nameof(question)),
         };
     }
 
-    public static string DescribeTrusted(TrustedCertificate certificate)
-    {
-        return $"For {certificate.Server} {AppName.Visible} accepts one certificate that Windows does not trust. SHA-256 fingerprint: {FormatFingerprint(certificate.Sha256)}";
-    }
 
     private static ServerQuestionInfo DescribeCertificate(ServerCertificate certificate, DateTimeOffset now)
     {
+        // The usual port of https says nothing.
+        const string UsualPort = ":443";
+        var server = certificate.Server.EndsWith(UsualPort, StringComparison.Ordinal) ? certificate.Server[..^UsualPort.Length] : certificate.Server;
+        const string Unknown = "Windows does not know who issued it.";
         var problem = certificate switch
         {
             _ when certificate.NotAfter < now => "It has expired.",
             _ when certificate.NotBefore > now => "It is not valid yet.",
             { IsForAnotherName: true } => "It was issued for another address.",
-            _ => "Windows does not know who issued it.",
+            _ => Unknown,
         };
 
         var facts = string.Join('\n',
@@ -62,16 +62,17 @@ public static class ServerQuestionText
         return certificate.ReplacesTrusted
             ? new ServerQuestionInfo(
                 "The certificate of your server has changed. Trust the new one?",
-                $"{certificate.Server} shows another certificate than the one you accepted, and Windows does not trust it. {problem} {AppName.Visible} sends nothing to it until you agree.",
+                $"{server} shows another certificate than the one you accepted, and Windows does not trust it. {problem} {AppName.Visible} sends nothing to it until you agree.",
                 facts,
                 advice,
-                "Yes, Trust the New One")
+                "Yes, trust the new one")
             : new ServerQuestionInfo(
                 "Trust this certificate?",
-                $"Windows does not trust the certificate of {certificate.Server}. {problem} {AppName.Visible} sends nothing to it until you agree.",
+                (problem == Unknown ? $"Windows does not know who issued the certificate of {server}." : $"Windows does not trust the certificate of {server}. {problem}")
+                    + $" {AppName.Visible} sends nothing to it until you agree.",
                 facts,
                 advice,
-                "Yes, Trust This One");
+                "Yes, trust this one");
     }
 
     private static string Number(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
@@ -79,7 +80,7 @@ public static class ServerQuestionText
     private static string Date(DateTimeOffset value) => value.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>In pairs, as browsers show it.</summary>
-    private static string FormatFingerprint(string sha256)
+    public static string FormatFingerprint(string sha256)
     {
         return string.Join(' ', sha256.Chunk(2).Select(pair => new string(pair)));
     }

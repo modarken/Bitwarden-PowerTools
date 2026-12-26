@@ -190,6 +190,7 @@ public sealed class HotkeyAndAboutTests
             _releases.Wait = name == "loading" ? new TaskCompletionSource().Task : Task.CompletedTask;
             _releases.Fault = null;
             var (about, updates) = CreateAbout();
+            Assert.Equal(name != "not-installed", about.IsInstalled);
             about.LookCommand.Execute(null);
             _releases.Fault = name == "failed" ? new HttpRequestException() : null;
             if (name is "loading" or "ready" or "failed")
@@ -199,6 +200,20 @@ public sealed class HotkeyAndAboutTests
 
             return new ShellView(CreateShell(PageKind.About, about));
         }, 960, 612);
+    }
+
+    /// <summary>The switch says nothing for a copy that never looks. For any other it has to be there.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyACopyThatCanUpdateItselfHasTheSwitch(bool isInstalled)
+    {
+        Ui.Run(() =>
+        {
+            _releases.IsInstalled = isInstalled;
+            using var shown = new ShellTests.Shown(new ShellView(CreateShell(PageKind.About, CreateAbout().About)), 960, 612);
+            Assert.Equal(isInstalled, Ui.Texts(shown.View).Contains("Look for a new version once a day"));
+        });
     }
 
     [Fact]

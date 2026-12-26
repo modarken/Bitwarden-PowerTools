@@ -29,7 +29,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Foreground="{DynamicResource Brush.Text}">
-        <StackPanel>
+        <StackPanel Style="{StaticResource Page}">
             <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                 <views:AppMark Size="56" Margin="0,0,16,0" />
                 <StackPanel VerticalAlignment="Center">
@@ -68,7 +68,7 @@
 
             <Border Style="{StaticResource Card}">
                 <StackPanel>
-                    <Border Style="{StaticResource Card.Row}" BorderThickness="0">
+                    <Border Style="{StaticResource Card.Row}" BorderThickness="0" Visibility="{Binding IsInstalled, Converter={StaticResource ShownWhen}}">
                         <DockPanel>
                             <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding LooksDaily}" VerticalAlignment="Center" Margin="16,0,0,0" AutomationProperties.Name="Look for a new version once a day" />
                             <StackPanel VerticalAlignment="Center">
@@ -77,7 +77,16 @@
                             </StackPanel>
                         </DockPanel>
                     </Border>
-                    <Border Style="{StaticResource Card.Row}">
+                    <Border>
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource Card.Row}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsInstalled}" Value="False">
+                                        <Setter Property="BorderThickness" Value="0" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Open Windows settings" Command="{Binding OpenStartupCommand}" Margin="16,0,0,0" />
                             <StackPanel VerticalAlignment="Center">

@@ -26,7 +26,8 @@
                     <TextBlock Text="{Binding Short}" Style="{StaticResource Text.Small}" />
                 </StackPanel>
             </DockPanel>
-            <Button Content="{Binding Problem.Text}" Command="{Binding ProblemCommand}" Style="{StaticResource Button.Main}" HorizontalAlignment="Stretch" Margin="8,0,8,8" Visibility="{Binding Problem, Converter={StaticResource ShownWhen}}" />
+            <Border Height="1" Margin="0,0,0,4" Background="{DynamicResource Brush.Line}" />
+            <Button Content="{Binding Problem.Text}" Command="{Binding ProblemCommand}" Style="{StaticResource Button.Main}" HorizontalAlignment="Stretch" Margin="8,4,8,8" Visibility="{Binding Problem, Converter={StaticResource ShownWhen}}" />
             <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type local:TrayMenuItem}">

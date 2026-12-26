@@ -35,7 +35,7 @@
                                 <ColumnDefinition Width="100" />
                             </Grid.ColumnDefinitions>
                             <!-- The whole line opens and closes what was remembered. -->
-                            <ToggleButton x:Name="Line" Grid.ColumnSpan="2" IsChecked="{Binding IsOpen}" IsEnabled="{Binding IsRemembered}" AutomationProperties.Name="{Binding Login.Name}">
+                            <ToggleButton x:Name="Line" Grid.ColumnSpan="2" IsChecked="{Binding IsOpen}" IsEnabled="{Binding IsRemembered}" AutomationProperties.Name="{Binding Login.Name}" ToolTip="{Binding Login.Reason}" ToolTipService.ShowOnDisabled="True">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
                                         <Border x:Name="Shade" Background="Transparent" />
@@ -103,6 +103,17 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid>
+        <Grid.Style>
+            <!-- Its last line stands beside the state on the left. -->
+            <Style TargetType="Grid">
+                <Setter Property="Margin" Value="8,0,28,19" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding DataContext.IsNarrow, RelativeSource={RelativeSource AncestorType=views:ShellView}}" Value="True">
+                        <Setter Property="Margin" Value="8,0,14,10" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Grid.Style>
         <!-- With logins -->
         <DockPanel Visibility="{Binding HasLogins, Converter={StaticResource ShownWhen}}">
             <Border DockPanel.Dock="Top" Style="{StaticResource Bar}" Background="{DynamicResource Brush.RedSoft}" Margin="0,0,0,12" Visibility="{Binding OldText, Converter={StaticResource ShownWhen}}">
@@ -154,7 +165,7 @@
                 </Grid.Style>
                 <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" Padding="30,5,8,5" AutomationProperties.Name="{x:Static views:LoginsPage.SearchHint}" />
                 <views:Icon Kind="Search" Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" />
-                <TextBlock Text="{x:Static views:LoginsPage.SearchHint}" Margin="34,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                <TextBlock Text="{x:Static views:LoginsPage.SearchHint}" Margin="32,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Soft}">
                             <Setter Property="TextWrapping" Value="NoWrap" />

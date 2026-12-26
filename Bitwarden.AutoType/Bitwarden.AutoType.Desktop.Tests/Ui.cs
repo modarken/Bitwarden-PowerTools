@@ -61,7 +61,8 @@ public static class Ui
     /// Draws a view in memory, in both looks, and checks that no text reaches over its edge. The pictures are kept only
     /// when AUTOTYPE_PICTURES names a folder.
     /// </summary>
-    public static void Draw(string name, Func<FrameworkElement> create, double? width = null, double? height = null, double scale = 1.5)
+    /// <param name="then">What happens in the view before the picture. It returns what lies in a window of its own above it.</param>
+    public static void Draw(string name, Func<FrameworkElement> create, double? width = null, double? height = null, double scale = 1.5, Func<FrameworkElement, FrameworkElement?>? then = null)
     {
         Run(() =>
         {
@@ -69,7 +70,7 @@ public static class Ui
             {
                 Use(look);
                 var view = create();
-                var sheet = new Border { Child = view, UseLayoutRounding = true };
+                var sheet = new Border { Child = new System.Windows.Documents.AdornerDecorator { Child = view }, UseLayoutRounding = true };
                 System.Windows.Documents.TextElement.SetFontFamily(sheet, new FontFamily("Segoe UI Variable Text, Segoe UI"));
                 System.Windows.Documents.TextElement.SetFontSize(sheet, 14);
                 TextOptions.SetTextFormattingMode(sheet, TextFormattingMode.Display);
@@ -84,15 +85,24 @@ public static class Ui
                     Settle();
                 }
 
+                FrameworkElement? above = null;
+                if (then is not null)
+                {
+                    ShowFocus(true);
+                    above = then(view);
+                    Settle();
+                    ShowFocus(false);
+                }
+
                 CheckText(sheet, sheet, $"{name}, {look}");
                 CheckColors(sheet, look, name);
                 CheckButtons(sheet, name);
                 if (Environment.GetEnvironmentVariable("AUTOTYPE_PICTURES") is { Length: > 0 } folder)
                 {
-                    Save(sheet, scale, Path.Combine(folder, $"{name}-{look}.png".ToLowerInvariant()));
+                    Save(sheet, above, scale, Path.Combine(folder, $"{name}-{look}.png".ToLowerInvariant()));
                     if (scale > 1)
                     {
-                        Save(sheet, 1, Path.Combine(folder, $"{name}-{look}-100.png".ToLowerInvariant()));
+                        Save(sheet, above, 1, Path.Combine(folder, $"{name}-{look}-100.png".ToLowerInvariant()));
                     }
                 }
             }
@@ -156,10 +166,27 @@ public static class Ui
         }
     }
 
-    private static void Save(FrameworkElement sheet, double scale, string file)
+    /// <summary>WPF draws the frame only after a key was pressed, and there is no keyboard on this desktop.</summary>
+    private static void ShowFocus(bool isAlways)
+    {
+        typeof(System.Windows.Input.KeyboardNavigation).GetProperty("AlwaysShowFocusVisual", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.SetValue(null, isAlways);
+    }
+
+    private static void Save(FrameworkElement sheet, FrameworkElement? above, double scale, string file)
     {
         var picture = new RenderTargetBitmap((int)Math.Ceiling(sheet.ActualWidth * scale), (int)Math.Ceiling(sheet.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         picture.Render(sheet);
+        if (above is not null)
+        {
+            var visual = new DrawingVisual();
+            using (var context = visual.RenderOpen())
+            {
+                context.DrawRectangle(new VisualBrush(above) { Stretch = Stretch.None }, null, new Rect(sheet.PointFromScreen(above.PointToScreen(default)), above.RenderSize));
+            }
+
+            picture.Render(visual);
+        }
+
         var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
         using var stream = File.Create(file);
         encoder.Save(stream);

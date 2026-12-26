@@ -258,7 +258,8 @@ public sealed partial class PickerViewModel : ObservableObject
             PickerItem Create(PickerRow row) => new(row, ++number <= 9 ? number : null);
             var known = _request.Known.Select(Create).ToList();
             var guesses = _request.Guesses.Select(Create).ToList();
-            Show([(_request.KnownHeading, known), ("Guesses from the name of the window", guesses)]);
+            var others = known.SkipWhile(item => item.Row.IsJustTyped).ToList();
+            Show([("Just typed here", known[..^others.Count]), (_request.KnownHeading, others), ("Guesses from the name of the window", guesses)]);
             EmptyText = _items.Count > 0 ? null : "No login seems to belong to this window. Type a few letters of its name.";
         }
         else

@@ -415,7 +415,7 @@ public sealed partial class ServerTrustTests : IDisposable
 
         Assert.All(server.Requests, r => Assert.Equal(Prelogin, r.Path));
         Assert.Equal((SyncState.Retrying, BitwardenFailureKind.RedirectedToAnotherAddress), (service.Status.State, service.Status.Reason!.Value));
-        Assert.Contains("(portal.example.test)", service.Status.Message);
+        Assert.Contains(" to portal.example.test, and VaultHand does not follow.", service.Status.Message);
     }
 
     [Theory]
@@ -732,7 +732,7 @@ public sealed partial class ServerTrustTests : IDisposable
         await settings.CompleteAuthorization();
         settings.AcceptQuestion();
         Assert.False(settings.IsQuestionVisible);
-        Assert.True(settings.IsTrustedCertificateVisible);
+        Assert.NotNull(settings.TrustedFingerprint);
 
         await settings.CompleteAuthorization();
         Assert.Equal(SyncState.Connected, service.Status.State);
@@ -826,7 +826,8 @@ public sealed partial class ServerTrustTests : IDisposable
         string Text(ServerCertificate c) => ServerQuestionText.Describe(new CertificateQuestion(c), now).Text;
 
         Assert.Contains("issued for another address", Text(certificate));
-        Assert.Contains("does not know who issued it", Text(certificate with { IsForAnotherName = false }));
+        Assert.StartsWith("Windows does not know who issued the certificate of vault.example.test. ", Text(certificate with { IsForAnotherName = false }));
+        Assert.Contains("vault.example.test:8443", Text(certificate with { Server = "vault.example.test:8443" }));
         Assert.Contains("has expired", Text(certificate with { NotAfter = now.AddDays(-1) }));
         Assert.Contains("not valid yet", Text(certificate with { NotBefore = now.AddDays(1) }));
         Assert.Contains("another certificate than the one you accepted", Text(certificate with { ReplacesTrusted = true }));

@@ -34,7 +34,7 @@ public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRest
             HotkeyOutcome.WaitingForCode => new Note(Tone.Quiet, IconKind.Sync, "Waiting for a fresh code",
                 $"The old one ends in {SayTime(result.Wait)}. The new one is typed by itself. A key or a click stops it.", []),
             HotkeyOutcome.CannotCheckMasterPassword => new Note(Tone.Amber, IconKind.Exclamation, "Nothing was typed",
-                $"{AppName.Visible} cannot check your master password at the moment, so it does not type “{result.Login}”. Get your logins again and repeat it.",
+                $"{AppName.Visible} cannot check your master password now, so it did not type “{result.Login}”. Get your logins, then try again.",
                 [new NoteButton("Get logins now", () => run(AppAction.GetLogins), IsMain: true), new NoteButton("Close")]),
             HotkeyOutcome.TooManyWrongAnswers => new Note(Tone.Amber, IconKind.Lock, "Nothing was typed",
                 $"That was not your master password. {AppName.Visible} asks again in {SayTime(result.Wait)}.", []),
@@ -60,7 +60,7 @@ public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRest
     private Note NeedsAdministrator(string title, ScreenPlace place)
     {
         return new Note(Tone.Amber, IconKind.Lock, "Nothing was typed",
-            $"{Quote(title)} needs administrator rights, and {AppName.Visible} does not have them. After the restart, press the hotkey again.",
+            $"{Quote(title)} needs administrator rights, and {AppName.Visible} has none. Restart it, then press the hotkey again.",
             [new NoteButton("Restart as administrator", () => _ = RestartAsync(title, place), IsMain: true), new NoteButton("Close")])
         {
             IsStrong = true,
@@ -98,9 +98,14 @@ public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRest
             SyncState.NotConfigured => new Note(Tone.Red, IconKind.Exclamation, "Nothing was typed",
                 $"{AppName.Visible} has no logins, because you are not signed in.", [new NoteButton("Sign in", () => run(AppAction.SignIn), IsMain: true)]),
             _ => new Note(Tone.Red, IconKind.Exclamation, "Nothing was typed",
-                $"{AppName.Visible} has no logins. {status.Message}".TrimEnd(), [new NoteButton("Open Account", () => run(AppAction.OpenAccount), IsMain: true)]),
+                $"{AppName.Visible} has no logins. {status.Message}".TrimEnd(), [GetWayOut(status)]),
         };
     }
+
+    /// <summary>The same button as on Home.</summary>
+    private NoteButton GetWayOut(SyncStatus status) => AppStatus.NeedsNewSignIn(status)
+        ? new NoteButton("Sign in again", () => run(AppAction.SignIn), IsMain: true)
+        : new NoteButton("Open Account", () => run(AppAction.OpenAccount), IsMain: true);
 
     /// <summary>Once a day after typing, while the server refuses the sign-in: a password may have changed since then.</summary>
     private Note? OldCopy(SyncStatus status)
@@ -114,7 +119,7 @@ public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRest
         _oldCopySaid = now;
         return new Note(Tone.Red, IconKind.Exclamation, "Typed, but from an old copy",
             $"{AppName.Visible} got no logins from the server since {TimeText.Say(last, now)}. If the password was changed since then, it did not fit.",
-            [new NoteButton("Open Account", () => run(AppAction.OpenAccount), IsMain: true), new NoteButton("Later")]);
+            [GetWayOut(status), new NoteButton("Later")]);
     }
 
     private static Note Stopped(TypingResult typing, string title)

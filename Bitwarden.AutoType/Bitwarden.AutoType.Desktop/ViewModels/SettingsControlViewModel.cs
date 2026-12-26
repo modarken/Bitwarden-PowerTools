@@ -13,6 +13,8 @@ namespace Bitwarden.AutoType.Desktop;
 
 public partial class SettingsControlViewModel : ObservableObject
 {
+    public const string FillIn = "Fill in all the fields.";
+
     private readonly ILogger<SettingsControlViewModel>? _logger;
 
     [ObservableProperty]
@@ -33,12 +35,9 @@ public partial class SettingsControlViewModel : ObservableObject
     [ObservableProperty]
     private bool _isQuestionVisible;
 
-    /// <summary>The certificate that the user accepted for this server. Null when there is none.</summary>
+    /// <summary>That of the certificate that the user accepted for this server. Null when there is none.</summary>
     [ObservableProperty]
-    private string? _trustedCertificateText;
-
-    [ObservableProperty]
-    private bool _isTrustedCertificateVisible;
+    private string? _trustedFingerprint;
 
     private readonly object _questionLock = new();
     private ServerQuestion? _openQuestion;
@@ -109,6 +108,9 @@ public partial class SettingsControlViewModel : ObservableObject
         RefreshAuthorizationState();
     }
 
+    /// <summary>Whether signing out deletes files that nobody could read.</summary>
+    public bool HasUnreadableFiles => _bitwardenService?.HasUnreadableFiles == true;
+
     private bool HasUnsavedAccount => BitwardenClientConfiguration is not null
         && (BaseAddress != BitwardenClientConfiguration.base_address || Email != BitwardenClientConfiguration.email);
 
@@ -126,8 +128,7 @@ public partial class SettingsControlViewModel : ObservableObject
 
         var server = BitwardenClientConfiguration?.GetServerConnection();
         ShowQuestion(_signInQuestion ?? SyncStatus.Question ?? server?.GetPlainHttpQuestion());
-        TrustedCertificateText = server?.TrustedCertificate is { } trusted ? ServerQuestionText.DescribeTrusted(trusted) : null;
-        IsTrustedCertificateVisible = TrustedCertificateText is not null;
+        TrustedFingerprint = server?.TrustedCertificate is { } trusted ? ServerQuestionText.FormatFingerprint(trusted.Sha256) : null;
     }
 
     /// <summary>
@@ -303,7 +304,7 @@ public partial class SettingsControlViewModel : ObservableObject
 
             if (!success)
             {
-                _authorizationFailure = "Fill in all the fields.";
+                _authorizationFailure = FillIn;
             }
         }
         catch (Exception e)

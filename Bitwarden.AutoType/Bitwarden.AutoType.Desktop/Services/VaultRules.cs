@@ -139,14 +139,34 @@ public sealed record VaultRules(
             throw new InvalidDataException("This rule is empty.");
         }
 
-        if (!AutoTypeRuleMatcher.TryCreateMatcher(field, out var matcher, out var problem))
+        if (!AutoTypeRuleMatcher.TryCreateMatcher(field, out var matcher, out _))
         {
-            throw new InvalidDataException($"This rule cannot be read. {problem}");
+            throw new InvalidDataException(DescribeMistake(field));
         }
 
         field.Name = TryDecrypt(cipher.Name, key);
         field.UserName = TryDecrypt(cipher.Login?.Username, key);
         return new CachedAutoTypeEntry(field, matcher!, cipher);
+    }
+
+    /// <summary>In the words of the page that makes rules. It never says what .NET says, because that quotes the pattern.</summary>
+    private static string DescribeMistake(AutoTypeCustomField field)
+    {
+        var word = field.Type switch { TargetTypes.Process => "program", TargetTypes.Class => "class", _ => "title" };
+        (string Name, string? Pattern)[] parts =
+        [
+            ("title pattern", field.Title), ("program pattern", field.Process), ("class pattern", field.Class), ($"{word} pattern", field.Target),
+            ("title pattern of the exception", field.ExcludeTitle), ("program pattern of the exception", field.ExcludeProcess), ("class pattern of the exception", field.ExcludeClass),
+        ];
+        foreach (var (name, pattern) in parts)
+        {
+            if (RuleMakerViewModel.FindProblem(pattern, saysDetails: false) is { } problem)
+            {
+                return $"The {name} {problem} Correct it in your vault.";
+            }
+        }
+
+        return "This rule has a mistake. Correct it in your vault.";
     }
 
     /// <summary>These are only shown, so a rule works without them.</summary>

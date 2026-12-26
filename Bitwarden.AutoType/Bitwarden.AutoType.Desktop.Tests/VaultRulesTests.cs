@@ -58,6 +58,19 @@ public class VaultRulesTests
         Assert.DoesNotContain("secret", logger[0]);
     }
 
+    [Theory]
+    [InlineData("""{"Title":"(secret"}""", "The title pattern has an open bracket. Close it with )")]
+    [InlineData("""{"Process":"secret\\"}""", "The program pattern ends with a \\.")]
+    [InlineData("""{"Target":"[secret","Type":1}""", "The program pattern has an open bracket. Close it with ]")]
+    [InlineData("""{"Title":"a","ExcludeTitle":"\\p{secret}"}""", "The title pattern of the exception has a mistake.")]
+    public void ABrokenRuleSaysWhichPartInPlainWords(string rule, string start)
+    {
+        var broken = Assert.Single(Read(CreateEntry("a", rule)).Broken);
+        Assert.StartsWith(start, broken.Problem);
+        Assert.EndsWith(" Correct it in your vault.", broken.Problem);
+        Assert.DoesNotContain("secret", broken.Problem);
+    }
+
     [Fact]
     public void RuleWorksWhenOnlyTheNameCannotBeRead()
     {

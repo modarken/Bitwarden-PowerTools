@@ -93,13 +93,27 @@ public sealed partial class AccountViewModel : PageViewModel
 
     public string? FailureAdvice => Failure is null ? null : Account.Failure!.Split("\n\n", 2).ElementAtOrDefault(1);
 
+    /// <summary>The last try missed something, so the empty fields are marked.</summary>
+    public bool IsSomethingMissing => Failure == SettingsControlViewModel.FillIn;
+
     /// <summary>The sign-out left something behind, because a file was in use.</summary>
     public bool CanSignOutAgain => Failure is not null && !IsSignedIn && _isSigningOut;
 
     /// <summary>What the server has said since then, when there is something to do about it.</summary>
-    public string? Problem => ShowsAccount && !HasQuestion && Failure is null && Sync.NeedsAttention ? Sync.Message : null;
+    public string? Problem => !(ShowsAccount && !HasQuestion && Failure is null && Sync.NeedsAttention) ? null : Sync.Reason switch
+    {
+        // The same headlines as on Home.
+        BitwardenFailureKind.CertificateNoLongerTrusted => StatusText.OtherCertificate,
+        BitwardenFailureKind.RedirectedToAnotherAddress => StatusText.PointsElsewhere,
+        _ => Sync.Message,
+    };
 
-    public string? ProblemAdvice => Problem is null ? null : SyncFailureText.GetAdvice(Sync.Reason);
+    public string? ProblemAdvice => Problem is null ? null : Sync.Reason switch
+    {
+        BitwardenFailureKind.CertificateNoLongerTrusted => $"{Sync.Message} {SyncFailureText.GetAdvice(Sync.Reason, isAboveSignOut: true)}",
+        BitwardenFailureKind.RedirectedToAnotherAddress => SyncFailureText.GetRest(Sync.Message ?? ""),
+        _ => SyncFailureText.GetAdvice(Sync.Reason, isAboveSignOut: true),
+    };
 
     public bool IsProblemLasting => Problem is not null && Sync.State == SyncState.Stopped;
 
@@ -108,12 +122,14 @@ public sealed partial class AccountViewModel : PageViewModel
     public string LastAnswer => State.Situation.LastSuccess is not { } last ? "There was none yet."
         : Sync.State == SyncState.Connected ? $"{Capital(TimeText.Say(last, State.Now))}. All is well." : $"{Capital(TimeText.Say(last, State.Now))}.";
 
-    public bool IsCertificateAccepted => Account.IsTrustedCertificateVisible;
+    public bool IsCertificateAccepted => Fingerprint is not null;
 
-    public string? CertificateText => Account.TrustedCertificateText;
+    public string? Fingerprint => Account.TrustedFingerprint;
 
-    /// <summary>Windows trusted the certificate of this server, so nothing else is accepted.</summary>
-    public bool IsCertificateTrusted => !IsCertificateAccepted && IsSignedIn && Saved is { windows_trusted_server: { } server } && Saved.RefusesOtherCertificates(server);
+    public string TrustText => Sync.Reason == BitwardenFailureKind.CertificateNoLongerTrusted ? "Windows trusted the one before." : "Windows trusts it.";
+
+    /// <summary>Windows trusted the certificate of this server, so nothing else is accepted. Without encryption there is none.</summary>
+    public bool IsCertificateTrusted => !IsCertificateAccepted && IsSignedIn && !Server.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && Saved is { windows_trusted_server: { } server } && Saved.RefusesOtherCertificates(server);
 
     /// <summary>Opens the fields to sign in, also from another page.</summary>
     public void OpenSignIn()
@@ -206,7 +222,8 @@ public sealed partial class AccountViewModel : PageViewModel
     [RelayCommand]
     private void AskSignOut()
     {
-        _ask(new ConfirmQuestion("Sign out?", $"{AppName.Visible} forgets the sign-in and the vault key on this PC. It also deletes files with an old sign-in that it could not read. Your vault on the server stays as it is. To type again you have to sign in.", "Sign out", SignOut));
+        var files = Account.HasUnreadableFiles ? " It also deletes files with an old sign-in that it could not read." : "";
+        _ask(new ConfirmQuestion("Sign out?", $"{AppName.Visible} forgets the sign-in and the vault key on this PC.{files} Your vault on the server stays as it is. To type again you have to sign in.", "Sign out", SignOut));
     }
 
     [RelayCommand]

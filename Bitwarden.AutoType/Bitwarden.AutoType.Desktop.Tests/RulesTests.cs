@@ -81,7 +81,7 @@ public sealed class RulesTests
             {
                 "none" => _vault! with { Rules = [], Index = LoginIndex.Create([ShellTests.Login("a", "Alone", "nobody")], _ => text => text) },
                 "no-vault" => null,
-                "broken" => _vault! with { BrokenRules = [new BrokenRule("Print server", "PRINT\\admin", "This rule cannot be read. Invalid pattern '^Print (server' at offset 14. Not enough )'s.")] },
+                "broken" => _vault! with { BrokenRules = [new BrokenRule("Print server", "PRINT\\admin", "The title pattern has an open bracket. Close it with ) or remove it. Correct it in your vault.")] },
                 _ => _vault,
             };
             var rules = CreateRules();

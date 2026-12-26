@@ -89,7 +89,7 @@ public sealed class AppStatusTests : IDisposable
     [InlineData(BitwardenFailureKind.UnsupportedKeyDerivation, AppCondition.TooOld)]
     [InlineData(BitwardenFailureKind.AddressNotValid, AppCondition.AddressNeedsChange)]
     [InlineData(BitwardenFailureKind.AddressNeedsHttps, AppCondition.AddressNeedsChange)]
-    [InlineData(BitwardenFailureKind.SignInForAnotherServer, AppCondition.AddressNeedsChange)]
+    [InlineData(BitwardenFailureKind.SignInForAnotherServer, AppCondition.SignInCleared)]
     [InlineData(BitwardenFailureKind.KeyDerivationTooWeak, AppCondition.AsksForTooLittle)]
     public void LastingReasons(BitwardenFailureKind reason, AppCondition condition)
     {
@@ -130,10 +130,34 @@ public sealed class AppStatusTests : IDisposable
     public void RowsStillShowTheProblemsBehindTheHeadline()
     {
         var status = AppStatus.Create(Stopped(BitwardenFailureKind.ApiKeyRejected) with { IsHotkeyTaken = true }, Now);
-        Assert.Equal("The server did not accept the API key. The last good answer came on Tuesday, 09:14. Sign in again to get your logins up to date.", status.Text);
+        Assert.Equal("The server did not accept the API key. Last worked on Tuesday, 09:14. Sign in again to get your logins up to date.", status.Text);
         Assert.Equal((Tone.Red, Tone.Amber, Tone.Red), (status.SignIn.Tone, status.Logins.Tone, status.Hotkey.Tone));
         Assert.Equal("From Tuesday, 09:14. Newer changes are missing. After a restart there are none.", status.Logins.Text);
         Assert.Equal("Another program uses Ctrl + Alt + A.", status.Hotkey.Text);
+    }
+
+    /// <summary>The way out that helps, and no word more about safety than what the program does.</summary>
+    [Fact]
+    public void RareReasonsSayWhatHelps()
+    {
+        AppStatus Get(AppSituation situation) => AppStatus.Create(situation, Now);
+        string[] Buttons(AppStatus status) => [.. status.Buttons.Select(button => button.Text)];
+
+        var moved = Get(Stopped(BitwardenFailureKind.SignInForAnotherServer));
+        Assert.Equal(("Please sign in again", "Stopped before anything was sent. Last worked on Tuesday, 09:14."), (moved.Headline, moved.SignIn.Text));
+        Assert.Equal(["Sign in again"], Buttons(moved));
+
+        var weak = Get(Stopped(BitwardenFailureKind.KeyDerivationTooWeak));
+        Assert.Equal(["Try once more"], Buttons(weak));
+        Assert.Contains("did not use your password. Ask the person who runs the server.", weak.Text);
+        Assert.StartsWith("Stopped before your password was used.", weak.SignIn.Text);
+
+        var elsewhere = Get(Retrying(BitwardenFailureKind.RedirectedToAnotherAddress));
+        Assert.DoesNotContain("points to another address", elsewhere.Text); // the headline says it
+        Assert.Contains("If your server has moved, save the new address on the page Account.", elsewhere.Text);
+        Assert.StartsWith("Nothing was sent to the other address.", elsewhere.SignIn.Text);
+
+        Assert.Equal("No answer since Tuesday, 09:14.", Get(Retrying(BitwardenFailureKind.NetworkUnavailable)).SignIn.Text);
     }
 
     [Theory]
