@@ -284,11 +284,12 @@ public class HotkeyTests
         using var viewModel = new AutoTypeViewModel(log, hotkeys, service, new AutoTypeSettings { AutoTypeOnOff = true }, _ => { }, state, new AutoTyper(window), program);
         var results = new ConcurrentQueue<HotkeyResult>();
         viewModel.HotkeyHandled += (_, result) => results.Enqueue(result);
-        for (var i = 0; i < 100 && log.IsEmpty; i++)
+        for (var i = 0; i < 100 && viewModel.Vault is null; i++)
         {
-            await Task.Delay(50); // until the vault is there
-            hotkeys.Press();
+            await Task.Delay(50); // the note about the administrator comes without the vault, what follows needs it
         }
+
+        hotkeys.Press();
 
         Assert.Equal((HotkeyOutcome.NeedsAdministrator, title), (results.Last().Outcome, results.Last().Title));
         Assert.Contains("needs administrator rights", Assert.Single(log));
