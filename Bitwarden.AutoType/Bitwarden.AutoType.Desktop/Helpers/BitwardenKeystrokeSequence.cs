@@ -7,7 +7,7 @@ using Bitwarden.Core.Models;
 namespace Bitwarden.AutoType.Desktop.Helpers;
 
 /// <summary>The sequence of a rule, filled with the values of one login.</summary>
-/// <param name="decryptor">Returns null for a value that cannot be read.</param>
+/// <param name="decryptor">Returns null or throws for a value that cannot be read.</param>
 public sealed class BitwardenKeystrokeSequence(
     string sequence,
     IKeystrokeConfiguration? configuration,
@@ -65,8 +65,8 @@ public sealed class BitwardenKeystrokeSequence(
 
     private string GetField(string name)
     {
-        var field = cipher.Fields?.FirstOrDefault(f => f.Name is not null
-            && string.Equals(decryptor(f.Name), name, StringComparison.InvariantCultureIgnoreCase));
+        var field = cipher.Fields?.FirstOrDefault(f => !string.IsNullOrEmpty(f?.Name)
+            && string.Equals(Decrypt(f.Name), name, StringComparison.InvariantCultureIgnoreCase));
 
         return Read($"field \"{name}\"", field?.Value);
     }
@@ -78,12 +78,25 @@ public sealed class BitwardenKeystrokeSequence(
             throw new SequenceException($"the login has no {what}");
         }
 
-        return decryptor(cipherText) switch
+        return Decrypt(cipherText) switch
         {
             null => throw new SequenceException($"the {what} of the login could not be read"),
             "" => throw new SequenceException($"the login has no {what}"),
             var text => text,
         };
+    }
+
+    private string? Decrypt(string cipherText)
+    {
+        try
+        {
+            return decryptor(cipherText);
+        }
+        catch (Exception)
+        {
+            // Not even the form of an encrypted value
+            return null;
+        }
     }
 
     private EmulatedKeystroke ProvideOneTimeCode(string secret)

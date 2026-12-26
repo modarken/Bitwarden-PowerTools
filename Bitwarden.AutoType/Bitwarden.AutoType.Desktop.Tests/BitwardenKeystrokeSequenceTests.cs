@@ -1,6 +1,7 @@
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Windows;
 using Bitwarden.AutoType.Desktop.Windows.Native;
+using Bitwarden.Core.Crypto;
 using Bitwarden.Core.Models;
 using Xunit;
 
@@ -149,6 +150,23 @@ public class BitwardenKeystrokeSequenceTests
     {
         Assert.All(new[] { "{NAME}{USERNAME}{PASSWORD}{URL}{NOTES}{TOTP}", "{FIELD:a b}", "{LEFTCURLYBRACE}{RIGHTCURLYBRACE}", "a}b{c", "{500}{DELAY=500}{F12}{VK54:10}" },
             sequence => Assert.True(AutoTypeAuthoringValidator.ValidateSequence(sequence).IsValid));
+    }
+
+    [Fact]
+    public void DamagedFieldsDoNotHideTheOthers()
+    {
+        byte[] key = [.. Enumerable.Range(0, 64).Select(i => (byte)i)];
+        string Encrypt(string text) => VaultRulesTests.Encrypt(System.Text.Encoding.UTF8.GetBytes(text), key);
+        var cipher = new Cipher
+        {
+            Login = new() { Password = "2.no base64|x|x" },
+            Fields = [null!, new() { Value = "?" }, new() { Name = "" }, new() { Name = "?" }, new() { Name = "2.AAAA|AAAA" }, new() { Name = "2.no base64|x|x" }, new() { Name = Encrypt("pin"), Value = Encrypt("7") }],
+        };
+
+        IEnumerable<EmulatedKeystroke> Provide(string sequence) => new BitwardenKeystrokeSequence(sequence, null, cipher, s => BitwardenCrypto.DecryptEntry(s, key)).Provide();
+
+        Assert.Equal("7", Assert.Single(Provide("{FIELD:pin}")).Character);
+        Assert.Equal("the password of the login could not be read", Assert.Throws<SequenceException>(() => Provide("{PASSWORD}")).Message);
     }
 
     private static readonly Cipher Login = new() { Name = "n", Login = new() { Username = "u", Password = "p" } };
