@@ -1,7 +1,9 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Bitwarden.AutoType.Desktop.Helpers;
 
@@ -11,6 +13,12 @@ public interface ISettingsFile
 {
     /// <summary>What the user has to know about the last <see cref="SettingsFile{T}.Load"/>, or null.</summary>
     string? Problem { get; }
+
+    /// <summary>Whether there are files that <see cref="SettingsFile{T}.Load"/> could not read and kept.</summary>
+    bool HasUnreadableFiles { get; }
+
+    /// <summary>Deletes them and nothing else. False when one is left, because Windows does not let it go.</summary>
+    bool DeleteUnreadableFiles();
 }
 
 /// <summary>
@@ -26,6 +34,8 @@ public sealed class SettingsFile<T>(string path, string contents) : ISettingsFil
     private readonly Lock _lock = new();
 
     public string? Problem { get; private set; }
+
+    public bool HasUnreadableFiles => FindUnreadableFiles().Length > 0;
 
     private string CopyPath => path + ".bak";
 
@@ -75,6 +85,34 @@ public sealed class SettingsFile<T>(string path, string contents) : ISettingsFil
             Write(path, text);
             WriteCopy(text);
         }
+    }
+
+    public bool DeleteUnreadableFiles()
+    {
+        lock (_lock)
+        {
+            foreach (var file in FindUnreadableFiles())
+            {
+                try
+                {
+                    Retry(() => File.Delete(file));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // The others go all the same
+                }
+            }
+
+            return !HasUnreadableFiles;
+        }
+    }
+
+    /// <summary>Only names that <see cref="SetAside"/> gives. Whatever else is in the folder belongs to the user.</summary>
+    private string[] FindUnreadableFiles()
+    {
+        var name = Path.GetFileName(path);
+        var pattern = $@"^{Regex.Escape(name)}(\.bak)?\.unreadable-[0-9]{{8}}-[0-9]{{6}}(-[0-9]+)?\z";
+        return [.. Directory.EnumerateFiles(Path.GetDirectoryName(path)!, name + "*").Where(file => Regex.IsMatch(Path.GetFileName(file), pattern))];
     }
 
     private T StartNew()

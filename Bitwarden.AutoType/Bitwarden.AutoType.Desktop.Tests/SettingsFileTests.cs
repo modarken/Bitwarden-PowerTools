@@ -1,7 +1,10 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Bitwarden.AutoType.Desktop.Helpers;
+using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.AutoType.Desktop.Services;
 using Bitwarden.Utilities;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Bitwarden.AutoType.Desktop.Tests;
@@ -117,6 +120,63 @@ public sealed class SettingsFileTests : IDisposable
 
         Assert.Equal("REFRESH", Create().Load().refresh_token);
         Assert.Empty(Directory.GetFiles(_folder, "*.unreadable-*"));
+    }
+
+    [Fact]
+    public void ClearingDeletesTheUnreadableFilesOfTheSignInAndNothingElse()
+    {
+        File.WriteAllText(_path, "{");
+        File.WriteAllText(_path + ".bak", "{");
+        const string name = "client.settings.json.unreadable-20260102-030405";
+        string[] others =
+        [
+            name + ".txt", "my " + name, "client.settings.json.unreadable-notes", "backup.settings.json.unreadable-20260102-030405",
+            "autotype.settings.json.unreadable-20260102-030405", "vault_backup_20260102_030405.json",
+        ];
+        Array.ForEach([.. others, name, name + "-2"], other => File.WriteAllText(Path.Combine(_folder, other), "text"));
+        var file = Create();
+        var configuration = file.Load();
+        Assert.Equal(4, Directory.GetFiles(_folder, "client.settings.json*").Count(path => path.Contains(".unreadable-2") && !path.EndsWith(".txt")));
+        var (service, settings) = CreateSettings(file, configuration);
+        using (service)
+        {
+            // Nothing else is stored, but such a file can hold a sign-in.
+            Assert.False(configuration.Validate());
+            Assert.True(settings.CanClearStoredAuthorization);
+
+            settings.ClearStoredAuthorization();
+
+            Assert.False(settings.CanClearStoredAuthorization);
+            Assert.Equal([.. others.Append("client.settings.json").Append("client.settings.json.bak").Order()], Directory.GetFiles(_folder).Select(path => Path.GetFileName(path)!).Order());
+        }
+    }
+
+    [Fact]
+    public void UnreadableFileThatCannotBeDeletedIsNamed()
+    {
+        File.WriteAllText(_path, "{");
+        var file = Create();
+        var (service, settings) = CreateSettings(file, file.Load());
+        using (service)
+        {
+            using (File.OpenRead(Directory.GetFiles(_folder, "*.unreadable-*").Single()))
+            {
+                settings.ClearStoredAuthorization();
+                Assert.Contains("could not be deleted", settings.AuthorizationDetailText);
+                Assert.True(settings.CanClearStoredAuthorization);
+            }
+
+            settings.ClearStoredAuthorization();
+            Assert.DoesNotContain("could not be deleted", settings.AuthorizationDetailText);
+            Assert.False(settings.CanClearStoredAuthorization);
+        }
+    }
+
+    private static (BitwardenService Service, SettingsControlViewModel Settings) CreateSettings(SettingsFile<BitwardenClientConfiguration> file, BitwardenClientConfiguration configuration)
+    {
+        var state = new StateController<AutoTypeConfigurationStates>();
+        var service = new BitwardenService(NullLogger<BitwardenService>.Instance, configuration, file.Save, state, settingsFile: file);
+        return (service, new SettingsControlViewModel(NullLogger<SettingsControlViewModel>.Instance, configuration, file.Save, service, state));
     }
 
     private SettingsFile<BitwardenClientConfiguration> Create() => new(_path, "sign-in");

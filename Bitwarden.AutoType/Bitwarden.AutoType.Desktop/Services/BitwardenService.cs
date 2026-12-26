@@ -22,6 +22,7 @@ public class BitwardenService : WPFBackgroundService
     private readonly Action<BitwardenClientConfiguration> _save;
     private readonly StateController<AutoTypeConfigurationStates> _state;
     private readonly WindowsCertificateCheck _windowsCheck;
+    private readonly ISettingsFile? _settingsFile;
     private ImmutableList<Action<SyncResponse>> _syncResponseActions = [];
     private readonly SemaphoreSlim _syncLock = new SemaphoreSlim(1, 1);
     private Session _session = new();
@@ -39,8 +40,10 @@ public class BitwardenService : WPFBackgroundService
         Action<BitwardenClientConfiguration> save,
         StateController<AutoTypeConfigurationStates> state,
         TimeProvider? timeProvider = null,
-        WindowsCertificateCheck? windowsCheck = null)
+        WindowsCertificateCheck? windowsCheck = null,
+        ISettingsFile? settingsFile = null)
     {
+        _settingsFile = settingsFile;
         _windowsCheck = windowsCheck ?? new WindowsCertificateCheck();
         _timeProvider = timeProvider ?? TimeProvider.System;
         _nextAttempt = new Attempt(_timeProvider.GetTimestamp(), TimeSpan.Zero);
@@ -833,7 +836,8 @@ public class BitwardenService : WPFBackgroundService
     /// Signs out. This is also the way for somebody who put a certificate of their own on a server that Windows trusted
     /// before: with nothing stored, the next sign-in asks about it.
     /// </summary>
-    public void ClearStoredAuthorization(bool clearApiCredentials)
+    /// <returns>False when a file that could not be read, and can hold an old sign-in, could not be deleted.</returns>
+    public bool ClearStoredAuthorization(bool clearApiCredentials)
     {
         lock (_accountLock)
         {
@@ -848,7 +852,11 @@ public class BitwardenService : WPFBackgroundService
         }
 
         PersistConfigurationState();
+        return _settingsFile?.DeleteUnreadableFiles() ?? true;
     }
+
+    /// <summary>Whether a file that could not be read is still there. It can hold a sign-in.</summary>
+    public bool HasUnreadableSettings => _settingsFile?.HasUnreadableFiles == true;
 
     public byte[]? GetEncryptionKey()
     {

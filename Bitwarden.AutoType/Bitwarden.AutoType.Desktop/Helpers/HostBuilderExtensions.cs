@@ -28,6 +28,7 @@ public static class HostBuilderExtensions
         {
             services.AddSingleton(singleton);
             services.AddSingleton(save);
+            services.AddSingleton(file);
             services.AddSingleton<ISettingsFile>(file);
         });
     }

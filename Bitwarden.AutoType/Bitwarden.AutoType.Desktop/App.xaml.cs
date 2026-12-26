@@ -92,8 +92,10 @@ public partial class App : Application
         Action<BitwardenClientConfiguration> saveClientSettingsToFile,
         BackupSettings backupSettings)
     {
-        var logger = services.BuildServiceProvider().GetService<ILogger<BitwardenService>>()!;
-        var bitwardenService = new BitwardenService(logger, clientSettings, saveClientSettingsToFile, state);
+        var provider = services.BuildServiceProvider();
+        var logger = provider.GetRequiredService<ILogger<BitwardenService>>();
+        var settingsFile = provider.GetRequiredService<SettingsFile<BitwardenClientConfiguration>>();
+        var bitwardenService = new BitwardenService(logger, clientSettings, saveClientSettingsToFile, state, settingsFile: settingsFile);
         services.AddSingleton(bitwardenService);
         services.AddHostedService((sp) => bitwardenService);
         
