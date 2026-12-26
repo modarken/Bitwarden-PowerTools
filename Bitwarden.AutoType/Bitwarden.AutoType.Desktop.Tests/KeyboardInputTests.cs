@@ -51,6 +51,67 @@ public class KeyboardInputTests
     }
 
     [Fact]
+    public void KeysAreCheckedAgainstTheRealLayout()
+    {
+        // The layout of this thread, whichever it is. Nothing is pressed.
+        var (desktop, window) = (new WindowsTypingDesktop(), new TargetWindow(0, 0, 0));
+
+        for (var c = 'a'; c <= 'z'; c++)
+        {
+            Assert.Equal((c.ToString(), true, false), (c.ToString(), desktop.FindKey(c.ToString(), window, false)?.GivesCharacter, desktop.FindKey(c.ToString(), window, true)?.GivesCharacter));
+            Assert.True(desktop.FindKey(char.ToUpperInvariant(c).ToString(), window, false) is { WithShift: true, GivesCharacter: true });
+        }
+
+        Assert.True(desktop.FindKey(" ", window, true) is { VirtualKey: (byte)VirtualKeys.Space, WithShift: false, GivesCharacter: true });
+        Assert.Null(desktop.FindKey("😀", window, false));
+        Assert.Null(desktop.FindKey("Ⅷ", window, false));
+    }
+
+    [Theory]
+    [InlineData("a", false, 0x41, false, true)]
+    [InlineData("A", false, 0x41, true, true)]
+    [InlineData("a", true, 0x41, false, false)]
+    [InlineData("ü", false, 0xBA, false, true)]
+    [InlineData("^", false, 0xDC, false, false)]
+    [InlineData("`", false, 0xDD, true, false)]
+    public void KeyOfALayoutWithDeadKeys(string character, bool isCapsLockOn, byte key, bool withShift, bool givesCharacter)
+    {
+        Assert.Equal(new CharacterKey(key, withShift, givesCharacter), new MadeUpLayout().FindCharacterKey(character, isCapsLockOn));
+    }
+
+    [Theory]
+    [InlineData("€")] // Ctrl and Alt, which is AltGr
+    [InlineData("Я")]
+    [InlineData("😀")]
+    public void CharactersWithoutASingleKeyHaveNone(string character)
+    {
+        Assert.Null(new MadeUpLayout().FindCharacterKey(character, isCapsLockOn: false));
+    }
+
+    /// <summary>A few keys as on a German keyboard.</summary>
+    private sealed class MadeUpLayout : IKeyboardLayout
+    {
+        public short FindKey(char character) => character switch
+        {
+            'a' => 0x041,
+            'A' => 0x141,
+            'ü' => 0x0BA,
+            '^' => 0x0DC,
+            '`' => 0x1DD,
+            '€' => 0x645,
+            _ => -1,
+        };
+
+        public (int Length, string Text) Press(byte virtualKey, bool withShift, bool isCapsLockOn) => virtualKey switch
+        {
+            0x41 => (1, withShift != isCapsLockOn ? "A" : "a"),
+            0xBA => (1, withShift != isCapsLockOn ? "Ü" : "ü"),
+            0xDC or 0xDD => (-1, ""),
+            _ => throw new NotSupportedException(),
+        };
+    }
+
+    [Fact]
     public void SizeIsTheOneThatWindowsExpects()
     {
         Assert.Equal(IntPtr.Size == 8 ? 40 : 28, Marshal.SizeOf<INPUT>());

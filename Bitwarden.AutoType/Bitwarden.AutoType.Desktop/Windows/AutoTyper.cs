@@ -108,14 +108,16 @@ public sealed class AutoTyper(ITypingDesktop desktop)
             return new TypingResult(TypingEnd.RuleNotUsable, HasTyped: false, e.Message);
         }
 
-        if (!TryChooseKeys(items, target))
-        {
-            return new TypingResult(TypingEnd.NoKeyForCharacter, HasTyped: false);
-        }
-
         if (await PrepareAsync(target, title).ConfigureAwait(false) is { } problem)
         {
             return new TypingResult(problem, HasTyped: false);
+        }
+
+        // Not before the user let go of the keys, because one of them can be Caps Lock. A rule that presses it wants its effect.
+        var isCapsLockOn = !items.Any(item => item.VirtualKey == (byte)VirtualKeys.CapsLock) && desktop.IsCapsLockOn();
+        if (!TryChooseKeys(items, target, isCapsLockOn))
+        {
+            return new TypingResult(TypingEnd.NoKeyForCharacter, HasTyped: false);
         }
 
         var keys = new Keys(desktop, target);
@@ -135,21 +137,26 @@ public sealed class AutoTyper(ITypingDesktop desktop)
     }
 
     /// <summary>
-    /// Decides how each character is sent: as a character, or as a key of the keyboard layout of the window. False when
-    /// there is no such key.
+    /// Decides how each character is sent. A key of the keyboard layout of the window comes first, because consoles and
+    /// remote desktops may pass on keys only. Where the key would give something else, the character itself is sent.
+    /// False when the rule needs a key and there is none.
     /// </summary>
-    private bool TryChooseKeys(EmulatedKeystroke[] items, TargetWindow target)
+    private bool TryChooseKeys(EmulatedKeystroke[] items, TargetWindow target, bool isCapsLockOn)
     {
         for (var i = 0; i < items.Length; i++)
         {
-            if (items[i] is { Character: { } character, AsKey: true })
+            if (items[i] is not { Character: { } character, AsKey: var needsKey })
             {
-                if (desktop.FindKey(character, target) is not var (key, withShift))
-                {
-                    return false;
-                }
+                continue;
+            }
 
-                items[i] = new EmulatedKeystroke { VirtualKey = key, WithShift = withShift };
+            if (desktop.FindKey(character, target, isCapsLockOn) is { } key && (key.GivesCharacter || needsKey))
+            {
+                items[i] = new EmulatedKeystroke { VirtualKey = key.VirtualKey, WithShift = key.WithShift };
+            }
+            else if (needsKey)
+            {
+                return false;
             }
         }
 

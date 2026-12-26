@@ -12,6 +12,7 @@ public static class WindowsConstants
     public const int KEYEVENTF_UNICODE = 0x0004;
     public const uint INPUT_KEYBOARD = 1;
     public const uint MAPVK_VK_TO_VSC_EX = 4;
+    public const uint TOUNICODE_KEEP_KEYBOARD_STATE = 4;
 
     // Process access rights
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;

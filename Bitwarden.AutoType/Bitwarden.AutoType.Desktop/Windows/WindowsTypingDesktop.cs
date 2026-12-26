@@ -29,15 +29,11 @@ public sealed class WindowsTypingDesktop : ITypingDesktop
 
     public void TypeCharacter(string character) => Send(KeyboardInput.ForCharacter(character));
 
-    public (byte VirtualKey, bool WithShift)? FindKey(string character, TargetWindow window)
+    public bool IsCapsLockOn() => (WindowsDLLs.GetKeyState((int)VirtualKeys.CapsLock) & 1) != 0;
+
+    public CharacterKey? FindKey(string character, TargetWindow window, bool isCapsLockOn)
     {
-        var key = character.Length == 1 ? WindowsDLLs.VkKeyScanEx(character[0], WindowsDLLs.GetKeyboardLayout(window.ThreadId)) : -1;
-        return (key >> 8) switch
-        {
-            0 => ((byte)key, false),
-            1 => ((byte)key, true),
-            _ => null, // not on this keyboard, or only with Ctrl and Alt
-        };
+        return new WindowsKeyboardLayout(WindowsDLLs.GetKeyboardLayout(window.ThreadId)).FindCharacterKey(character, isCapsLockOn);
     }
 
     public Task Delay(TimeSpan time) => Task.Delay(time);

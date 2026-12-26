@@ -93,7 +93,9 @@ public class HotkeyTests
 
         public void TypeCharacter(string character) => throw new NotSupportedException();
 
-        public (byte VirtualKey, bool WithShift)? FindKey(string character, TargetWindow window) => throw new NotSupportedException();
+        public bool IsCapsLockOn() => throw new NotSupportedException();
+
+        public CharacterKey? FindKey(string character, TargetWindow window, bool isCapsLockOn) => throw new NotSupportedException();
 
         public Task Delay(TimeSpan time) => throw new NotSupportedException();
     }

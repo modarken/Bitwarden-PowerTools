@@ -111,6 +111,14 @@ public static class WindowsDLLs
     [DllImport("user32.dll")]
     public static extern IntPtr GetKeyboardLayout(uint threadId);
 
+    /// <summary>The number of characters, or -1 for a dead key.</summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int ToUnicodeEx(uint virtualKey, uint scanCode, byte[] keyboard, [Out] char[] text, int size, uint flags, IntPtr layout);
+
+    /// <summary>The lowest bit says whether a key such as Caps Lock is switched on.</summary>
+    [DllImport("user32.dll")]
+    public static extern short GetKeyState(int virtualKey);
+
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
 

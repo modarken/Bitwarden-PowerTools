@@ -26,7 +26,7 @@ public sealed record EmulatedKeystroke
 
     /// <summary>
     /// The rule holds Ctrl, Alt, Shift or Windows, as in {CONTROL:DOWN}a{CONTROL:UP}. The program then waits for the
-    /// key of the character and not for the character.
+    /// key of the character, so the character itself is no way out.
     /// </summary>
     public bool AsKey { get; init; }
 
