@@ -79,6 +79,53 @@ public class HotkeyTests
         Assert.StartsWith("password of a", window.Typed);
     }
 
+    [Fact]
+    public void SwitchingOffWhileTheHotkeyIsCheckedStays()
+    {
+        var hotkeys = new WaitingHotkeys();
+        hotkeys.Enable();
+        Assert.True(hotkeys is { IsEnabled: true, IsActive: false });
+        hotkeys.StartCheckingHotkey();
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => hotkeys.Waiting is not null, TimeSpan.FromSeconds(10)));
+
+            // The check has begun, and now the user switches off.
+            hotkeys.Disable();
+            hotkeys.Waiting!();
+            Assert.False(hotkeys.IsEnabled);
+
+            hotkeys.IsFree = true;
+            hotkeys.Enable();
+            hotkeys.Disable();
+            hotkeys.IsFree = false;
+            hotkeys.Enable();
+            hotkeys.IsFree = true;
+            hotkeys.Waiting!();
+            Assert.True(hotkeys is { IsEnabled: true, IsActive: true });
+        }
+        finally
+        {
+            hotkeys.StopCheckingHotkey();
+        }
+    }
+
+    /// <summary>Holds back what would run on the thread of the windows. Another program has the hotkey until it is free.</summary>
+    private sealed class WaitingHotkeys : HotkeyService
+    {
+        public bool IsFree { get; set; }
+
+        public volatile Action? Waiting;
+
+        protected override void RunOnUiThread(Action action) => Waiting = action;
+
+        protected override bool Register(WindowsHotKey hotKey) => IsFree;
+
+        protected override void Unregister(WindowsHotKey hotKey)
+        {
+        }
+    }
+
     private static LoopbackServer CreateServer(string vault) => new(r => new Reply(200, r.Path switch
     {
         "/identity/connect/token" => """{"access_token":"a.b.c","expires_in":3600}""",
