@@ -75,6 +75,7 @@ public sealed class BackupCopiesTests : IDisposable
         Assert.Equal(["backup-1.bwbackup: one"], Read(_to));
         Assert.Equal(["backup-1.json: readable"], Read(_here));
     }
+
     [Fact]
     public void AnotherFileWithTheSameNameStays()
     {
@@ -106,6 +107,7 @@ public sealed class BackupCopiesTests : IDisposable
         Assert.True(BackupCopies.Create([_from], null, "copies", _here, []).HasFailed);
         Assert.False(Directory.Exists("copies"));
     }
+
     /// <summary>The installer gives the old folder a name made by chance and deletes it after the new program ran once.</summary>
     [Fact]
     public void AnInstallationOverAnOldVersionLosesNothing()
@@ -128,6 +130,7 @@ public sealed class BackupCopiesTests : IDisposable
 
         BackupCopies.SaveFromOldInstallation(Path.Combine(_folder, "not there"), _to, _here);
     }
+
     /// <summary>An installer deletes everything in the folder of the program.</summary>
     [Fact]
     public void NothingOfTheUserIsKeptInTheFolderOfTheProgram()
@@ -166,7 +169,7 @@ public sealed class BackupCopiesTests : IDisposable
         var text = OldBackups.Describe(done, usual, Copies);
         Assert.StartsWith($"Copies of your encrypted backup files are in {Copies}.", text);
         Assert.EndsWith("Do not install it here, but on another PC or under another Windows account.", text);
-        Assert.DoesNotContain(usual, text);
+        Assert.Contains($"Running an installer or removing VaultHand deletes the folder {usual}.", text);
         Assert.Contains($"The files in {Chosen} stay as they are.", OldBackups.Describe(done, Chosen, Copies));
         Assert.StartsWith($"The files in {Chosen} stay as they are.", OldBackups.Describe(BackupCopyResult.Nothing, Chosen, Copies));
         Assert.StartsWith($"There are no backup files in {usual}.", OldBackups.Describe(BackupCopyResult.Nothing, usual, Copies));

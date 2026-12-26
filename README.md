@@ -166,7 +166,7 @@ VaultHand looks for a new version once a day and says so. It loads and installs 
 
 Up to version 1.4.1 VaultHand could back up the vault. This has been taken out. Bitwarden can do it itself: open your web vault, **Tools**, **Export vault**, and choose the encrypted format with a password of its own.
 
-VaultHand itself deletes none of your backup files. But version 1.4.1 usually kept them in its own program folder, `%LOCALAPPDATA%\Bitwarden.AutoType\Backups`, and an installer replaces this folder. So VaultHand copies the files to a safe place and tells you where they are. The originals stay.
+VaultHand itself deletes none of your backup files. But version 1.4.1 usually kept them in its own program folder, `%LOCALAPPDATA%\Bitwarden.AutoType\Backups`. An installer deletes this folder, and so does removing the program. So VaultHand copies the files to a safe place and tells you where they are. The originals stay.
 
 - **Encrypted files** (`.bwbackup`) go to the folder `VaultHand old backups` in your documents.
 - **Files without encryption** go to `%LOCALAPPDATA%\VaultHand old backups`, because your documents may be in a cloud. Anybody who gets at your Windows account can read them. Move them to a safe place, or delete them.

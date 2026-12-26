@@ -86,6 +86,10 @@ public static class OldBackups
         {
             texts.Add($"There are no backup files in {folder}. Files in other folders stay as they are.");
         }
+        else if (!result.HasFailed)
+        {
+            texts.Add($"Running an installer or removing {AppName.Visible} deletes the folder {folder}.");
+        }
 
         texts.Add($"Only version {Constants.LastVersionWithBackups} can open encrypted backup files. Do not install it here, but on another PC or under another Windows account.");
         return string.Join(" ", texts);

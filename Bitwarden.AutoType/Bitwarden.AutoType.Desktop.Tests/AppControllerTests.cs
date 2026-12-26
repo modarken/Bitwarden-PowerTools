@@ -355,6 +355,7 @@ public sealed class AppControllerTests : IDisposable
         Assert.EndsWith("The encrypted ones are in your documents.", _view.Messages[1].Text);
         Assert.EndsWith("Not every old file could be copied to a safe place.", _view.Messages[2].Text);
     }
+
     [Fact]
     public void ANewVersionIsSaidOnce()
     {
