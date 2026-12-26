@@ -308,7 +308,7 @@ public class NoteTests
     }
 
     [Fact]
-    public void Pictures()
+    public async Task Pictures()
     {
         var drawn = new List<(string Name, Note Note)>();
         void Keep(string name) => drawn.Add((name, _screen.Open!));
@@ -333,8 +333,27 @@ public class NoteTests
         _status = new SyncStatus(SyncState.NotConfigured);
         Press(HotkeyOutcome.NoLogins);
         Keep("no-logins");
+        _status = new SyncStatus(SyncState.Connecting);
+        Press(HotkeyOutcome.NoLogins);
+        Keep("loading");
+        _status = AppStatusTests.Stopped(BitwardenFailureKind.ApiKeyRejected).Sync;
+        Press(HotkeyOutcome.NoLogins);
+        Keep("refused");
+        _status = _status with { LastSuccess = _clock.GetUtcNow() - TimeSpan.FromDays(2) };
+        Press(HotkeyOutcome.Typed);
+        Keep("old-copy");
+        Press(HotkeyOutcome.Failed);
+        Keep("failed");
         new AfterAdminRestart(_notes, isAnotherUser: false, () => default, () => { }).OnStatus(new SyncStatus(SyncState.Connected));
         Keep("admin-back");
+        new AfterAdminRestart(_notes, isAnotherUser: true, () => default, () => { }).OnStatus(new SyncStatus(SyncState.NotConfigured));
+        Keep("admin-other-user");
+        _start = () => throw new Win32Exception(1223);
+        Press();
+        var asked = _screen.Shown;
+        _screen.Answer(_screen.Open!.Buttons[0]);
+        await _screen.WaitForAsync(asked + 1);
+        Keep("admin-no");
 
         foreach (var (name, note) in drawn)
         {

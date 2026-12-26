@@ -289,6 +289,7 @@ public class PickerTests
         Draw("search", known, model => model.Filter = "ware");
         Draw("none", known with { HasUnreadableLogins = true }, model => model.Filter = "payroll");
         Draw("piece", known with { Piece = Piece.Password });
+        Draw("next", known with { Known = [Main with { IsJustTyped = true }, Company, Auditor], Piece = Piece.Password });
         Draw("more", known, model =>
         {
             model.Press(Key.Down, ModifierKeys.None);

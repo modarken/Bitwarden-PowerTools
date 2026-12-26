@@ -90,6 +90,10 @@ public static class Ui
                 if (Environment.GetEnvironmentVariable("AUTOTYPE_PICTURES") is { Length: > 0 } folder)
                 {
                     Save(sheet, scale, Path.Combine(folder, $"{name}-{look}.png".ToLowerInvariant()));
+                    if (scale > 1)
+                    {
+                        Save(sheet, 1, Path.Combine(folder, $"{name}-{look}-100.png".ToLowerInvariant()));
+                    }
                 }
             }
         });
