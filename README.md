@@ -15,7 +15,7 @@ A powerful desktop application that brings KeePass-style auto-type functionality
 - 🔢 **TOTP Support**: Generate and auto-type time-based one-time passwords
 - 🛡️ **Smart Elevation**: Runs without admin by default, auto-detects when elevation is needed (RDP, UAC)
 - 💾 **Encrypted Backups**: Scheduled vault backups with AES-256-GCM encryption
-- 🔄 **Auto-Updates**: Automatic update checks and seamless installation
+- 🔄 **Updates**: Update from the tray menu with **Check for Updates...** (the app does not check by itself)
 - 📌 **System Tray**: Runs in background with quick actions, live status, and a customizable hotkey trigger
 
 ---
@@ -418,6 +418,7 @@ The app tells the server its own version number, as current servers require (Vau
 **Problem**: Updates fail or show errors
 
 **Solutions:**
+- ✅ The app does not check for updates by itself: right-click the tray icon and choose **Check for Updates...**
 - ✅ Updates are delivered via GitHub Releases
 - ✅ Ensure you have internet connectivity
 - ✅ Run the app from the **installed location**, not the build folder
