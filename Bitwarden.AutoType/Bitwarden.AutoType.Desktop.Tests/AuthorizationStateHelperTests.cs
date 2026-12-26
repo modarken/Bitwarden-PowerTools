@@ -63,7 +63,7 @@ public class AuthorizationStateHelperTests
     }
 
     [Fact]
-    public void InvalidateStoredAuthorizationClearsVaultKeyAndRefreshToken()
+    public void InvalidateStoredAuthorizationClearsEverythingOfTheAccount()
     {
         var configuration = CreateBaseConfiguration();
         configuration.encryption_key = "encrypted-key";
@@ -78,8 +78,9 @@ public class AuthorizationStateHelperTests
 
         Assert.Null(configuration.encryption_key);
         Assert.Null(configuration.refresh_token);
-        Assert.Equal("client-id", configuration.client_id);
-        Assert.Equal("client-secret", configuration.client_secret);
+        Assert.Null(configuration.client_id);
+        Assert.Null(configuration.client_secret);
+        Assert.Equal(AuthorizationMethodKinds.ApiKey, configuration.authorization_method);
         Assert.True(configuration.authorization_invalidated);
         Assert.Equal("KDF changed", configuration.authorization_invalidated_reason);
         Assert.Null(configuration.last_known_kdf);

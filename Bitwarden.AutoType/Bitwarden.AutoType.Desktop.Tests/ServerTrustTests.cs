@@ -276,6 +276,42 @@ public sealed class ServerTrustTests : IDisposable
         Assert.Empty(second.Requests);
     }
 
+    [Theory]
+    [InlineData("https://other.example.test", Email)]
+    [InlineData("https://vault.example.test", "other@example.com")]
+    public void AnotherAccountStartsWithoutTheApiKeyOfTheOldOne(string address, string email)
+    {
+        var configuration = CreateConfiguration("https://vault.example.test");
+        (configuration.refresh_token, configuration.client_id, configuration.client_secret) = (null, "id", "secret");
+        var settings = CreateSettings(configuration, CreateService(configuration));
+        settings.BeginApiKeyAuthorization();
+        Assert.Equal("secret", settings.AuthorizationClientSecret);
+
+        (settings.BaseAddress, settings.Email) = (address, email);
+        settings.SaveSettings();
+
+        Assert.Equal((null, null), (configuration.client_id, configuration.client_secret));
+        Assert.Equal((null, null), (settings.AuthorizationClientId, settings.AuthorizationClientSecret));
+        settings.BeginApiKeyAuthorization();
+        Assert.Equal((null, null), (settings.AuthorizationClientId, settings.AuthorizationClientSecret));
+    }
+
+    [Fact]
+    public async Task SpaceInAnOldFileIsNotAnotherAccount()
+    {
+        var server = StartServer();
+        var configuration = CreateConfiguration($"{server.Address} ");
+        configuration.email = $"{Email} ";
+        configuration.authorization_address = configuration.base_address;
+        var service = CreateService(configuration);
+
+        CreateSettings(configuration, service).SaveSettings();
+        await service.SyncNowAsync();
+
+        Assert.Equal((server.Address, Email, "REFRESH"), (configuration.base_address, configuration.email, configuration.refresh_token));
+        Assert.Equal(SyncState.Connected, service.Status.State);
+    }
+
     [Fact]
     public async Task SyncUnderWayDoesNotFollowTheAccountToAnotherServer()
     {

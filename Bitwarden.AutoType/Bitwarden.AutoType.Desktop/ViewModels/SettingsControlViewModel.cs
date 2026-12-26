@@ -254,7 +254,13 @@ public partial class SettingsControlViewModel
         _declinedQuestion = null;
         BaseAddress = BaseAddress?.Trim();
         Email = Email?.Trim();
-        _bitwardenService?.SaveAccount(BaseAddress, Email);
+        if (_bitwardenService?.SaveAccount(BaseAddress, Email) == true)
+        {
+            // What stands in the fields was meant for the account before.
+            AuthorizationInputMode = AuthorizationInputMode.None;
+            ClearEphemeralAuthorizationInputs();
+        }
+
         RefreshAuthorizationState();
     }
 

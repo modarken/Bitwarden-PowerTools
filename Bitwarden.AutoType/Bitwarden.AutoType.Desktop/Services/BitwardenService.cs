@@ -674,18 +674,27 @@ public class BitwardenService : WPFBackgroundService
     /// Saves the account settings. A stored sign-in belongs to one account on one server, so it is dropped when one of
     /// them changes.
     /// </summary>
-    public void SaveAccount(string? address, string? email)
+    /// <returns>True when it is another account now.</returns>
+    public bool SaveAccount(string? address, string? email)
     {
+        address = address?.Trim();
+        email = email?.Trim();
+        bool changed;
         lock (_accountLock)
         {
+            // An older version may have saved a space at the end.
             var configuration = _bitwardenClientConfiguration;
-            var changed = !string.Equals(configuration.base_address, address, StringComparison.Ordinal)
-                || !string.Equals(configuration.email, email, StringComparison.OrdinalIgnoreCase);
+            changed = !string.Equals(configuration.base_address?.Trim(), address, StringComparison.Ordinal)
+                || !string.Equals(configuration.email?.Trim(), email, StringComparison.OrdinalIgnoreCase);
             if (changed)
             {
                 AuthorizationStateHelper.InvalidateStoredAuthorization(configuration, "Account settings changed. Re-authorize this device to continue.");
                 configuration.authorization_address = null;
                 ResetCachedSession();
+            }
+            else if (configuration.authorization_address == configuration.base_address)
+            {
+                configuration.authorization_address = address;
             }
 
             configuration.base_address = address;
@@ -694,6 +703,7 @@ public class BitwardenService : WPFBackgroundService
 
         PersistConfigurationState();
         OnSettingsChanged();
+        return changed;
     }
 
     /// <summary>The user said yes to this question, and to nothing else.</summary>

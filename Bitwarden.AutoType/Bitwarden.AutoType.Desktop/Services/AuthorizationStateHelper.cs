@@ -171,6 +171,7 @@ public static class AuthorizationStateHelper
         ClearKdfMetadata(configuration);
     }
 
+    /// <summary>Removes everything that belongs to one account on one server, the API key too.</summary>
     public static void InvalidateStoredAuthorization(BitwardenClientConfiguration configuration, string reason)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -180,6 +181,8 @@ public static class AuthorizationStateHelper
 
         configuration.encryption_key = null;
         configuration.refresh_token = null;
+        configuration.client_id = null;
+        configuration.client_secret = null;
         configuration.authorization_method = method;
         configuration.authorization_invalidated = true;
         configuration.authorization_invalidated_reason = reason;
