@@ -77,8 +77,8 @@ public class SpecialKeystrokeSequence : DelayKeystrokeSequence
         {"rightcurlybrace", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.OEM6, KeyModifierFlags = 0x01 } },
 
         {"shift", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.Shift } },
-        {"rightshift", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.LeftShift } },
-        {"leftshift", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.RightShift } },
+        {"rightshift", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.RightShift } },
+        {"leftshift", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.LeftShift } },
         {"alt", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.Menu } },
         {"leftalt", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.LeftMenu } },
         {"rightalt", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.RightMenu } },
@@ -108,7 +108,7 @@ public class SpecialKeystrokeSequence : DelayKeystrokeSequence
         {"capslock", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.CapsLock } },
         {"escape", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.Escape } },
         {"numlock", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.NumLock } },
-        {"printscreen", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.Print } },
+        {"printscreen", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.Snapshot } },
         {"scrolllock", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.ScrollLock } },
 
         {"f1", new EmulatedKeystroke { VirtualKey = (byte)VirtualKeys.F1 } },
