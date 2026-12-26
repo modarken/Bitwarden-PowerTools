@@ -173,7 +173,8 @@ public sealed class ShellTests
             if (name == "backups")
             {
                 var nothing = new RelayCommand(() => { });
-                home.Backups = new BackupNews(OldBackups.Describe(new BackupCopyResult(["backup-1.bwbackup"], HasFailed: false, HasCopies: true), BackupCopies.UsualFolder, @"C:\Users\k.lindqvist\Documents\VaultHand old backups"), nothing, nothing, nothing);
+                home.Backups = new BackupNews(OldBackups.Describe(new BackupCopyResult(["backup-1.bwbackup"], HasFailed: false, HasCopies: true), BackupCopies.UsualFolder, @"C:\Users\k.lindqvist\Documents\VaultHand old backups")
+                    .Replace(BackupCopies.UsualFolder, @"C:\Users\k.lindqvist\AppData\Local\Bitwarden.AutoType\Backups", StringComparison.Ordinal), nothing, nothing, nothing);
             }
 
             Assert.Equal(name is "first" or "signed-in", home.IsFirstTime);
