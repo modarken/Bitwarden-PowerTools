@@ -1,4 +1,4 @@
-﻿namespace Bitwarden.AutoType.Desktop.Windows;
+namespace Bitwarden.AutoType.Desktop.Windows;
 
 using System;
 using System.Text.Json.Serialization;
@@ -39,7 +39,8 @@ public sealed class WindowsHotKey : IDisposable
 
         App.Current.Dispatcher.Invoke(() =>
         {
-            result = WindowsDLLs.RegisterHotKey(IntPtr.Zero, ID, (uint)KeyModifiers, (uint)Key);
+            // Without NoRepeat a held hotkey counts as pressed again and again.
+            result = WindowsDLLs.RegisterHotKey(IntPtr.Zero, ID, (uint)(KeyModifiers | RegisterHotKeyModifiers.NoRepeat), (uint)Key);
             if (result)
             {
                 _hotKeyFilter = new ThreadMessageEventHandler(ComponentDispatcherThreadFilterMessage);

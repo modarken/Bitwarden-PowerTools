@@ -1,0 +1,362 @@
+using Bitwarden.AutoType.Desktop.Windows;
+using Bitwarden.AutoType.Desktop.Windows.Native;
+using Xunit;
+
+namespace Bitwarden.AutoType.Desktop.Tests;
+
+/// <summary>Types into a recorder. No key leaves the test.</summary>
+public class AutoTyperTests
+{
+    private const byte Shift = (byte)VirtualKeys.Shift;
+    private const byte Control = (byte)VirtualKeys.Control;
+    private const byte LeftButton = (byte)VirtualKeys.LeftButton;
+
+    private static readonly TargetWindow Wanted = new(1, 10, 100);
+    private static readonly TargetWindow Other = new(2, 20, 200);
+    private static readonly TargetWindow DialogOfTheSameProgram = new(3, 10, 100);
+
+    // "aB", Tab, Shift held by the rule around "c", a pause, "d"
+    private static readonly EmulatedKeystroke[] Sequence =
+    [
+        new() { VirtualKey = 0x41 },
+        new() { VirtualKey = 0x42, KeyModifierFlags = 1 },
+        new() { VirtualKey = 0x09 },
+        new() { VirtualKey = Shift, DirectionType = EmulatedKeystrokeTypes.Down },
+        new() { VirtualKey = 0x43 },
+        new() { VirtualKey = Shift, DirectionType = EmulatedKeystrokeTypes.Up },
+        new() { Delay = TimeSpan.FromSeconds(1) },
+        new() { VirtualKey = 0x44 },
+    ];
+
+    private const int AllDowns = 7;
+
+    private readonly RecordingDesktop _desktop = new(Wanted);
+    private readonly AutoTyper _typer;
+
+    public AutoTyperTests() => _typer = new AutoTyper(_desktop);
+
+    [Fact]
+    public async Task EverythingIsTypedIntoTheWantedWindow()
+    {
+        var result = await TypeAsync();
+
+        Assert.Equal(new TypingResult(TypingEnd.Typed, true), result);
+        Assert.Null(result.Message);
+        Assert.Equal("+41 -41 +10 +42 -42 -10 +09 -09 +10 +43 -43 -10 +44 -44", _desktop.Log);
+        AssertOnlyWantedWindowGotKeysAndNoneIsHeld();
+    }
+
+    [Fact]
+    public async Task ChangeOfWindowBeforeAnyKeyStopsForGood()
+    {
+        for (var key = 0; key < AllDowns; key++)
+        {
+            foreach (var window in new[] { Other, DialogOfTheSameProgram, Wanted with { ProcessId = 11 }, default })
+            {
+                var desktop = new RecordingDesktop(Wanted);
+                // The change comes in the pause before the key.
+                desktop.OnDelay = () =>
+                {
+                    if (desktop.Downs.Count >= key)
+                    {
+                        desktop.Front = window;
+                    }
+                };
+
+                var result = await new AutoTyper(desktop).TypeAsync(Wanted, "title", new Keystrokes(Sequence));
+
+                Assert.Equal(TypingEnd.OtherWindow, result.End);
+                Assert.All(desktop.Downs, down => Assert.Equal(Wanted, down.Window));
+                Assert.InRange(desktop.Downs.Count, key, key + 1);
+                Assert.Empty(desktop.Held);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RefusedWindowGetsNothingAndNoOtherOneEither()
+    {
+        _desktop.Front = Other;
+        _desktop.AllowsBringingToFront = false;
+
+        var result = await TypeAsync();
+
+        Assert.Equal(new TypingResult(TypingEnd.NotBroughtToFront, false), result);
+        Assert.Equal("Nothing was typed, because Windows did not bring the wanted window to the front.", result.Message);
+        Assert.Empty(_desktop.Downs);
+    }
+
+    [Fact]
+    public async Task YesOfWindowsAloneIsNotEnough()
+    {
+        _desktop.Front = Other;
+        _desktop.ReallyBringsToFront = false;
+
+        Assert.Equal(TypingEnd.NotBroughtToFront, (await TypeAsync()).End);
+        Assert.Empty(_desktop.Downs);
+    }
+
+    [Fact]
+    public async Task WindowBehindTheListIsBroughtBack()
+    {
+        _desktop.Front = Other;
+
+        Assert.Equal(TypingEnd.Typed, (await TypeAsync()).End);
+        AssertOnlyWantedWindowGotKeysAndNoneIsHeld();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public async Task ClosedWindowStops(int afterKeys)
+    {
+        _desktop.OnDelay = () =>
+        {
+            if (_desktop.Downs.Count >= afterKeys)
+            {
+                (_desktop.Closed, _desktop.Front) = (true, Other);
+            }
+        };
+
+        var result = await TypeAsync();
+
+        Assert.Equal(TypingEnd.WindowClosed, result.End);
+        Assert.Contains("was closed", result.Message);
+        AssertOnlyWantedWindowGotKeysAndNoneIsHeld();
+    }
+
+    [Fact]
+    public async Task ClosedWindowIsNoticedBeforeAnything()
+    {
+        (_desktop.Closed, _desktop.Front) = (true, Other);
+
+        Assert.Equal(new TypingResult(TypingEnd.WindowClosed, false), await TypeAsync());
+        Assert.Equal(Other, _desktop.Front);
+    }
+
+    [Theory]
+    [InlineData(LeftButton)]
+    [InlineData((byte)0x1B)]
+    [InlineData((byte)0x58)]
+    [InlineData(Control)]
+    public async Task UserInputStopsEvenWhenItIsOverAlready(byte key)
+    {
+        for (var afterKeys = 1; afterKeys < AllDowns; afterKeys++)
+        {
+            foreach (var staysDown in new[] { true, false })
+            {
+                var desktop = new RecordingDesktop(Wanted);
+                var isOver = false;
+                desktop.OnDelay = () =>
+                {
+                    if (desktop.Downs.Count >= afterKeys && !isOver)
+                    {
+                        isOver = true;
+                        desktop.UserPresses(key, staysDown);
+                    }
+                };
+
+                var result = await new AutoTyper(desktop).TypeAsync(Wanted, "title", new Keystrokes(Sequence));
+
+                Assert.Equal(TypingEnd.UserInput, result.End);
+                Assert.Equal("Only a part was typed, because you pressed a key or a mouse button.", result.Message);
+                Assert.InRange(desktop.Downs.Count, afterKeys, afterKeys + 1);
+                Assert.Empty(desktop.Held);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task HeldHotkeyIsWaitedFor()
+    {
+        _desktop.UserPresses(Control, staysDown: true);
+        _desktop.OnDelay = () =>
+        {
+            if (_desktop.Waited >= TimeSpan.FromSeconds(1.5))
+            {
+                _desktop.UserReleases(Control);
+            }
+        };
+
+        Assert.Equal(TypingEnd.Typed, (await TypeAsync()).End);
+    }
+
+    [Fact]
+    public async Task KeyHeldForMoreThanTwoSecondsStops()
+    {
+        _desktop.UserPresses(Control, staysDown: true);
+
+        var result = await TypeAsync();
+
+        Assert.Equal(new TypingResult(TypingEnd.KeyStillHeld, false), result);
+        Assert.Equal(TimeSpan.FromSeconds(2), _desktop.Waited);
+        Assert.Empty(_desktop.Downs);
+    }
+
+    [Fact]
+    public async Task TitleIsComparedBeforeTheFirstKeyOnly()
+    {
+        _desktop.OnDelay = () => _desktop.Title = _desktop.Downs.Count > 0 ? "changed" : "title";
+        Assert.Equal(TypingEnd.Typed, (await TypeAsync()).End);
+
+        var desktop = new RecordingDesktop(Wanted) { Title = "another tab" };
+        var result = await new AutoTyper(desktop).TypeAsync(Wanted, "title", new Keystrokes(Sequence));
+        Assert.Equal(new TypingResult(TypingEnd.TitleChanged, false), result);
+        Assert.Empty(desktop.Downs);
+    }
+
+    [Fact]
+    public async Task KeysAreReleasedWhenSomethingBreaks()
+    {
+        _desktop.OnDelay = () =>
+        {
+            if (_desktop.Held.Contains(Shift))
+            {
+                throw new IOException();
+            }
+        };
+
+        await Assert.ThrowsAsync<IOException>(() => TypeAsync());
+        Assert.Empty(_desktop.Held);
+    }
+
+    [Fact]
+    public async Task KeyThatTheRuleNeverReleasesIsReleasedAtTheEnd()
+    {
+        await _typer.TypeAsync(Wanted, "title", new Keystrokes([Sequence[3], Sequence[4]]));
+
+        Assert.Empty(_desktop.Held);
+    }
+
+    [Fact]
+    public async Task LongTextHasNoTimeLimit()
+    {
+        var result = await _typer.TypeAsync(Wanted, "title", new Keystrokes([.. Enumerable.Repeat(Sequence[0], 1000)]));
+
+        Assert.Equal(TypingEnd.Typed, result.End);
+        Assert.Equal(1000, _desktop.Downs.Count);
+    }
+
+    [Fact]
+    public void OnlyOneRunAtATime()
+    {
+        var run = _typer.TryStartRun();
+        Assert.NotNull(run);
+        Assert.Null(_typer.TryStartRun());
+
+        run.Dispose();
+        using var next = _typer.TryStartRun();
+        Assert.NotNull(next);
+    }
+
+    [Fact]
+    public void EveryEndHasOneSentence()
+    {
+        var texts = Enum.GetValues<TypingEnd>().Where(end => end != TypingEnd.Typed)
+            .SelectMany(end => new[] { new TypingResult(end, true).Message, new TypingResult(end, false).Message }).ToList();
+
+        Assert.Equal(texts.Count, texts.Distinct().Count());
+        Assert.All(texts, text => Assert.Matches(@"^[A-Z][^.!?]*\.$", text));
+    }
+
+    private Task<TypingResult> TypeAsync() => _typer.TypeAsync(Wanted, "title", new Keystrokes(Sequence));
+
+    private void AssertOnlyWantedWindowGotKeysAndNoneIsHeld()
+    {
+        Assert.All(_desktop.Downs, down => Assert.Equal(Wanted, down.Window));
+        Assert.Empty(_desktop.Held);
+    }
+
+    private sealed class Keystrokes(EmulatedKeystroke[] items) : IKeystrokeProvider
+    {
+        public IKeystrokeConfiguration Configuration { get; } = new DefaultKeystrokeConfiguration();
+
+        public IEnumerable<EmulatedKeystroke> Provide() => items;
+    }
+
+    private sealed class RecordingDesktop(TargetWindow front) : ITypingDesktop
+    {
+        private readonly HashSet<byte> _down = [];
+        private readonly HashSet<byte> _pressedSinceLastCall = [];
+        private readonly List<string> _log = [];
+
+        public TargetWindow Front { get; set; } = front;
+        public string Title { get; set; } = "title";
+        public bool Closed { get; set; }
+        public bool AllowsBringingToFront { get; set; } = true;
+        public bool ReallyBringsToFront { get; set; } = true;
+        public Action? OnDelay { get; set; }
+        public TimeSpan Waited { get; private set; }
+        public List<(byte Key, TargetWindow Window)> Downs { get; } = [];
+        public HashSet<byte> Held { get; } = [];
+        public string Log => string.Join(' ', _log);
+
+        public TargetWindow GetForeground() => Front;
+
+        public string GetTitle(TargetWindow window) => Title;
+
+        public bool Exists(TargetWindow window) => !(Closed && window == Wanted);
+
+        public bool BringToFront(TargetWindow window)
+        {
+            if (AllowsBringingToFront && ReallyBringsToFront)
+            {
+                Front = window;
+            }
+
+            return AllowsBringingToFront;
+        }
+
+        public (bool IsDown, bool WasPressed) GetKey(byte virtualKey)
+        {
+            return (_down.Contains(virtualKey), _pressedSinceLastCall.Remove(virtualKey));
+        }
+
+        public void KeyDown(byte virtualKey)
+        {
+            _log.Add($"+{virtualKey:X2}");
+            Downs.Add((virtualKey, Front));
+            Held.Add(virtualKey);
+            SetDown(virtualKey);
+            if (virtualKey == Shift)
+            {
+                SetDown(0xA0); // Windows reports the left key too
+            }
+        }
+
+        public void KeyUp(byte virtualKey)
+        {
+            _log.Add($"-{virtualKey:X2}");
+            Held.Remove(virtualKey);
+            _down.Remove(virtualKey);
+            if (virtualKey == Shift)
+            {
+                _down.Remove(0xA0);
+            }
+        }
+
+        public void UserPresses(byte key, bool staysDown)
+        {
+            SetDown(key);
+            if (!staysDown)
+            {
+                _down.Remove(key);
+            }
+        }
+
+        public void UserReleases(byte key) => _down.Remove(key);
+
+        public Task Delay(TimeSpan time)
+        {
+            Waited += time;
+            OnDelay?.Invoke();
+            return Task.CompletedTask;
+        }
+
+        private void SetDown(byte key)
+        {
+            _down.Add(key);
+            _pressedSinceLastCall.Add(key);
+        }
+    }
+}

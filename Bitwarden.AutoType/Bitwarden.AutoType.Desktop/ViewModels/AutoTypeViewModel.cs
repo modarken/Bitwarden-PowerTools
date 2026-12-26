@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -6,9 +6,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.AutoType.Desktop.Services;
@@ -20,7 +18,6 @@ using Bitwarden.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
-using static Bitwarden.AutoType.Desktop.Windows.Native.WindowsDLLs;
 
 namespace Bitwarden.AutoType.Desktop;
 
@@ -74,6 +71,7 @@ public partial class AutoTypeViewModel : IDisposable
 {
     private readonly ILogger<AutoTypeViewModel> _logger;
     private readonly HotkeyService _hotkeyService;
+    private readonly AutoTyper _autoTyper;
     private readonly BitwardenService _bitwardenService;
     private readonly AutoTypeSettings _autoTypeSettings;
     private readonly Action<AutoTypeSettings> _save;
@@ -81,6 +79,9 @@ public partial class AutoTypeViewModel : IDisposable
     private List<CachedAutoTypeEntry>? _regexLookup;
 
     public event EventHandler? NoMatchDetected;
+
+    /// <summary>Not everything was typed. Has one sentence that says why.</summary>
+    public event EventHandler<string>? TypingStopped;
 
     #region Bound
 
@@ -190,8 +191,10 @@ public partial class AutoTypeViewModel : IDisposable
         BitwardenService bitwardenService,
         AutoTypeSettings autoTypeSettings,
         Action<AutoTypeSettings> save,
-        StateController<AutoTypeConfigurationStates> state)
+        StateController<AutoTypeConfigurationStates> state,
+        AutoTyper autoTyper)
     {
+        _autoTyper = autoTyper;
         _logger = logger;
         _hotkeyService = hotkeyService;
         _bitwardenService = bitwardenService;
@@ -370,7 +373,27 @@ public partial class AutoTypeViewModel : IDisposable
 
     #region OnHotKey pressed
 
-    private void OnHotKeyHandler(WindowsHotKey windowsHotKey)
+    private async void OnHotKeyHandler(WindowsHotKey windowsHotKey)
+    {
+        // One run at a time, and the list of logins belongs to it.
+        using var run = _autoTyper.TryStartRun();
+        if (run is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await OnHotKeyAsync();
+        }
+        catch (Exception e)
+        {
+            _logger.LogError("Auto-type failed: {Reason}", e.GetType().Name);
+            TypingStopped?.Invoke(this, "Auto-type stopped, because something went wrong in AutoType.");
+        }
+    }
+
+    private async Task OnHotKeyAsync()
     {
         if (IsAutoTypeEnabled == false)
         {
@@ -382,7 +405,8 @@ public partial class AutoTypeViewModel : IDisposable
             return;
         }
 
-        var (currentHandle, currentProcess) = WindowsAPI.GetForegroundProcess();
+        var (target, currentProcess) = WindowsAPI.GetForegroundProcess();
+        var currentHandle = target.Handle;
 
         if (currentProcess != null)
         {
@@ -408,11 +432,14 @@ public partial class AutoTypeViewModel : IDisposable
 
             if (matchedRegex.Count == 1)
             {
-                ExecuteMatchHandler(matchedRegex[0], currentHandle);
+                await TypeAsync(matchedRegex[0], target, windowTitle);
             }
             else if (matchedRegex.Count > 1)
             {
-                ShowPopup(matchedRegex, currentHandle);
+                if (LetUserChoose(matchedRegex) is { } chosen)
+                {
+                    await TypeAsync(chosen, target, windowTitle);
+                }
             }
             else
             {
@@ -421,100 +448,30 @@ public partial class AutoTypeViewModel : IDisposable
         }
     }
 
-    private void ShowPopup(List<CachedAutoTypeEntry> matchedRegex, IntPtr handle)
+    private static CachedAutoTypeEntry? LetUserChoose(List<CachedAutoTypeEntry> matches)
     {
-        // Check if a MatchSelectionWindow already exists
-        var matchSelectionWindow = Application.Current.Windows.OfType<MatchSelectionWindow>().FirstOrDefault();
-        if (matchSelectionWindow != null)
-        {
-            // If a MatchSelectionWindow already exists, close it
-            matchSelectionWindow.Close();
-            matchSelectionWindow = null;
-        }
-
-        // Create a new instance of MatchSelectionWindow
-        matchSelectionWindow = new MatchSelectionWindow(matchedRegex);
-
-        var userResult = matchSelectionWindow.ShowDialog();
-
-        if (userResult == true)
-        {
-            ExecuteMatchHandler(matchSelectionWindow.SelectedMatch!, handle);
-        }
+        var matchSelectionWindow = new MatchSelectionWindow(matches);
+        return matchSelectionWindow.ShowDialog() == true ? matchSelectionWindow.SelectedMatch : null;
     }
 
-    #region Windows Event Handling
-
-    private async void ExecuteMatchHandler(CachedAutoTypeEntry? match, IntPtr handle)
+    private async Task TypeAsync(CachedAutoTypeEntry match, TargetWindow target, string title)
     {
-        var tokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var decryptionKey = _bitwardenService.GetEncryptionKey();
 
-        // delegate to handle windows events and cancel the token when the window focus changes
-        WinEventDelegate windEventHandler = (IntPtr hWinEventHook, uint eventType, IntPtr hWnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime) =>
+        var config = new DefaultKeystrokeConfiguration
         {
-            if (eventType == WindowsConstants.EVENT_SYSTEM_FOREGROUND)
-            {
-                // The window focus has changed
-                tokenSource.Cancel();
-            }
+            DelayBetweenKeystrokes = TimeSpan.FromMilliseconds(25),
+            PressKeyTime = TimeSpan.FromMilliseconds(15)
         };
 
-        IntPtr winEventHook = default;
+        BitwardenKeystrokeSequence sequence = new(match.Field.Sequence!, config, match.Cipher,
+            s => BitwardenCrypto.DecryptEntry(s, decryptionKey!, true));
 
-        try
+        var result = await _autoTyper.TypeAsync(target, title, sequence);
+        if (result.Message is { } message)
         {
-            // Set the handle to the foreground
-            _ = SetForegroundWindow(handle);
-
-            // hook into the windows events
-            winEventHook = SetWinEventHook(
-                WindowsConstants.EVENT_SYSTEM_FOREGROUND,
-                WindowsConstants.EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, windEventHandler, 0, 0,
-                WindowsConstants.WINEVENT_OUTOFCONTEXT);
-
-            await Task.Delay(TimeSpan.FromMilliseconds(250), tokenSource.Token); // in testing must sleep
-            await ExecuteMatchFunctionAsync(match, tokenSource.Token);
-        }
-        catch (TaskCanceledException)
-        {
-            _logger.LogWarning($"{nameof(AutoTypeViewModel)}.{nameof(OnHotKeyHandler)}() {nameof(TaskCanceledException)}");
-        }
-        catch (Exception e)
-        {
-            _logger.LogError(e, $"{nameof(AutoTypeViewModel)}.{nameof(OnHotKeyHandler)}() Exception:'{e.Message}'");
-        }
-        finally
-        {
-            tokenSource?.Dispose();
-            // Unhook from windows events
-            if (winEventHook != IntPtr.Zero)
-            {
-                UnhookWinEvent(winEventHook);
-            }
-        }
-    }
-
-    #endregion Windows Event Handling
-
-    private async Task ExecuteMatchFunctionAsync(CachedAutoTypeEntry? match, CancellationToken token = default)
-    {
-        if (match is CachedAutoTypeEntry actualMatch)
-        {
-            var decryptionKey = _bitwardenService.GetEncryptionKey();
-
-            Func<string, string?> func = (s) =>
-            {
-                return BitwardenCrypto.DecryptEntry(s, decryptionKey!, true);
-            };
-
-            var config = new DefaultKeystrokeConfiguration
-            {
-                DelayBetweenKeystrokes = TimeSpan.FromMilliseconds(25),
-                PressKeyTime = TimeSpan.FromMilliseconds(15)
-            };
-
-            BitwardenKeystrokeSequence bitwardenKeystrokeSequence = new(actualMatch.Field.Sequence!, config, actualMatch.Cipher, func);
-            await WindowsKeyboard.SendKeystrokesAsync(bitwardenKeystrokeSequence, token); ;
+            _logger.LogWarning("Auto-type stopped: {Reason}", result.End);
+            TypingStopped?.Invoke(this, message);
         }
     }
 

@@ -1,9 +1,10 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using System.Windows;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.AutoType.Desktop.Services;
+using Bitwarden.AutoType.Desktop.Windows;
 using Bitwarden.Utilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -72,6 +73,8 @@ public partial class App : Application
     private void RegisterRegularServices(IServiceCollection services)
     {
         services.AddSingleton<HotkeyService>();
+        services.AddSingleton<ITypingDesktop, WindowsTypingDesktop>();
+        services.AddSingleton<AutoTyper>();
         services.AddSingleton<AutoTypeViewModel>();
         services.AddSingleton<SettingsControlViewModel>();
         services.AddSingleton<MainWindow>();

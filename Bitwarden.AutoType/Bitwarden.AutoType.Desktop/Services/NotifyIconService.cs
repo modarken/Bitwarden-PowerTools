@@ -160,6 +160,7 @@ public class NotifyIconService : IDisposable
         _bitwardenService.RegisterOnDatabaseUpdated(OnDatabaseUpdated);
         _autoTypeViewModel.PropertyChanged += AutoTypeViewModel_PropertyChanged;
         _autoTypeViewModel.NoMatchDetected += AutoTypeViewModel_NoMatchDetected;
+        _autoTypeViewModel.TypingStopped += AutoTypeViewModel_TypingStopped;
         _state.StateChanged += OnConfigurationStateChanged;
         _bitwardenService.StatusChanged += OnSyncStatusChanged;
         OnSyncStatusChanged(this, _bitwardenService.Status); // the first sync may be over already
@@ -241,6 +242,11 @@ public class NotifyIconService : IDisposable
         }
 
         QueueTrayStateRefresh();
+    }
+
+    private void AutoTypeViewModel_TypingStopped(object? sender, string message)
+    {
+        QueueNotification("Auto-type stopped", message);
     }
 
     private void QueueNotification(string title, string message)
@@ -1012,6 +1018,7 @@ public class NotifyIconService : IDisposable
         {
             _autoTypeViewModel.PropertyChanged -= AutoTypeViewModel_PropertyChanged;
             _autoTypeViewModel.NoMatchDetected -= AutoTypeViewModel_NoMatchDetected;
+            _autoTypeViewModel.TypingStopped -= AutoTypeViewModel_TypingStopped;
             _state.StateChanged -= OnConfigurationStateChanged;
             _bitwardenService.StatusChanged -= OnSyncStatusChanged;
             _noMatchPulseCancellationTokenSource?.Cancel();

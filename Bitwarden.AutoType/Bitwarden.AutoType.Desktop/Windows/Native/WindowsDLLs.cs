@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -7,11 +7,20 @@ namespace Bitwarden.AutoType.Desktop.Windows.Native;
 
 public static class WindowsAPI
 {
-    public static (IntPtr, Process) GetForegroundProcess()
+    /// <summary>The window in front and its process, which is null when the window has just closed.</summary>
+    public static (TargetWindow, Process?) GetForegroundProcess()
     {
-        IntPtr hWnd = WindowsDLLs.GetForegroundWindow();
-        _ = WindowsDLLs.GetWindowThreadProcessId(hWnd, out uint processId);
-        return (hWnd, Process.GetProcessById((int)processId));
+        var hWnd = WindowsDLLs.GetForegroundWindow();
+        var threadId = WindowsDLLs.GetWindowThreadProcessId(hWnd, out var processId);
+        var window = new TargetWindow(hWnd, processId, threadId);
+        try
+        {
+            return (window, threadId == 0 ? null : Process.GetProcessById((int)processId));
+        }
+        catch (ArgumentException)
+        {
+            return (window, null);
+        }
     }
 
     public static string GetWindowTitle(IntPtr hWnd)
@@ -73,13 +82,9 @@ public static class WindowsDLLs
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
-    public delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hWnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
-
+    /// <summary>Bit 15: down now. Bit 0: went down since the last call.</summary>
     [DllImport("user32.dll")]
-    public static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
-
-    [DllImport("user32.dll")]
-    public static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+    public static extern short GetAsyncKeyState(int vKey);
 
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
     public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
