@@ -43,6 +43,22 @@ public sealed partial class NameTests
         }
     }
 
+    /// <summary>The project of the MSI names each file by hand. With a wrong one the build of all projects fails, and with it the release.</summary>
+    [Fact]
+    public void TheListOfTheMsiHasTheLibrariesOfTheProgram()
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(GetThisFile())!, "..", "Bitwarden.AutoType.Desktop.Setup");
+        var listed = FileInMsi().Matches(File.ReadAllText(Path.Combine(folder, "Bitwarden.AutoType.Desktop.PublishComponents.wxs"))).Select(file => file.Groups[1].Value)
+            .Where(file => file.EndsWith(".dll", StringComparison.Ordinal));
+        using var needed = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Bitwarden.AutoType.Desktop.deps.json")));
+        var libraries = needed.RootElement.GetProperty("targets").EnumerateObject().SelectMany(target => target.Value.EnumerateObject())
+            .SelectMany(library => library.Value.TryGetProperty("runtime", out var files) ? files.EnumerateObject().Select(file => Path.GetFileName(file.Name)) : []);
+        Assert.Equal(libraries.Order(StringComparer.Ordinal), listed.Order(StringComparer.Ordinal));
+    }
+
+    [GeneratedRegex(@"AutoTypeOutDir\)\\([^""]+)""")]
+    private static partial Regex FileInMsi();
+
     [Theory]
     [InlineData("var a = \"VaultHand types\"; // VaultHand", 1)]
     [InlineData("var a = \"AutoType types\"; // AutoType", 1)]
