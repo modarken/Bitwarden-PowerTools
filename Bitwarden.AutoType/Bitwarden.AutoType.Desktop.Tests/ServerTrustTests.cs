@@ -17,7 +17,7 @@ using Xunit;
 namespace Bitwarden.AutoType.Desktop.Tests;
 
 /// <summary>What the app sends to which server, seen from the server.</summary>
-public sealed class ServerTrustTests : IDisposable
+public sealed partial class ServerTrustTests : IDisposable
 {
     private const string Password = "made-up password";
     private const string Email = "user@example.com";

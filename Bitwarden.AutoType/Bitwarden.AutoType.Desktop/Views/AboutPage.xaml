@@ -1,0 +1,103 @@
+<UserControl x:Class="Bitwarden.AutoType.Desktop.Views.AboutPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:local="clr-namespace:Bitwarden.AutoType.Desktop"
+             xmlns:services="clr-namespace:Bitwarden.AutoType.Desktop.Services"
+             xmlns:views="clr-namespace:Bitwarden.AutoType.Desktop.Views"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance local:AboutViewModel}">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Bitwarden.AutoType.Desktop;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Progress" TargetType="ProgressBar">
+                <Setter Property="Height" Value="4" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ProgressBar">
+                            <Grid>
+                                <Border x:Name="PART_Track" CornerRadius="2" Background="{DynamicResource Brush.Line}" />
+                                <Border x:Name="PART_Indicator" CornerRadius="2" Background="{DynamicResource Brush.Accent}" HorizontalAlignment="Left" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Foreground="{DynamicResource Brush.Text}">
+        <StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <views:AppMark Size="56" Margin="0,0,16,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{x:Static local:AppName.Full}" Style="{StaticResource Text.Strong}" FontSize="16" />
+                    <TextBlock Text="{x:Static local:AboutViewModel.Version}" Style="{StaticResource Text.Soft}" />
+                </StackPanel>
+            </StackPanel>
+
+            <Border CornerRadius="7" BorderThickness="1" Margin="0,0,0,12">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Line}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsFailure}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Brush.RedSoft}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Red}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel Margin="16,10" MinHeight="36">
+                    <DockPanel MinHeight="36">
+                        <Button DockPanel.Dock="Right" Content="{Binding MainButton}" Style="{StaticResource Button.Main}" Command="{Binding InstallCommand}" Margin="8,0,0,0" Visibility="{Binding MainButton, Converter={StaticResource ShownWhen}}" />
+                        <Button DockPanel.Dock="Right" Content="What is new" Command="{Binding ShowNewsCommand}" Margin="16,0,0,0" Visibility="{Binding HasNews, Converter={StaticResource ShownWhen}}" />
+                        <Button DockPanel.Dock="Right" Content="Look now" Command="{Binding LookCommand}" Margin="16,0,0,0" Visibility="{Binding CanLook, Converter={StaticResource ShownWhen}}" />
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding PercentText}" Style="{StaticResource Text}" VerticalAlignment="Center" Visibility="{Binding IsLoading, Converter={StaticResource ShownWhen}}" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Headline}" Style="{StaticResource Text}" AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock Text="{Binding Text}" Style="{StaticResource Text.Small}" Visibility="{Binding Text, Converter={StaticResource ShownWhen}}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <ProgressBar Value="{Binding Percent, Mode=OneWay}" Style="{StaticResource Progress}" Margin="0,6,0,4" Visibility="{Binding IsLoading, Converter={StaticResource ShownWhen}}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <Border Style="{StaticResource Card.Row}" BorderThickness="0">
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding LooksDaily}" VerticalAlignment="Center" Margin="16,0,0,0" AutomationProperties.Name="Look for a new version once a day" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Look for a new version once a day" Style="{StaticResource Text}" />
+                                <TextBlock Text="{x:Static local:AboutViewModel.DailyText}" Style="{StaticResource Text.Small}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card.Row}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Open Windows settings" Command="{Binding OpenStartupCommand}" Margin="16,0,0,0" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Start with Windows" Style="{StaticResource Text}" />
+                                <TextBlock Text="Windows keeps this switch in its own settings." Style="{StaticResource Text.Small}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card.Row}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Open" Command="{Binding OpenSourceCommand}" Margin="16,0,0,0" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Source code and help" Style="{StaticResource Text}" />
+                                <TextBlock Text="{x:Static local:AboutViewModel.SourceText}" Style="{StaticResource Text.Small}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="This program is not made by Bitwarden, Inc. and is not connected with it. MIT license." Style="{StaticResource Text.Small}" Margin="0,12,0,0" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

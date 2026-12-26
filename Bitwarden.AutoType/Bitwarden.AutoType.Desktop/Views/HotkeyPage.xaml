@@ -1,0 +1,54 @@
+<UserControl x:Class="Bitwarden.AutoType.Desktop.Views.HotkeyPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:local="clr-namespace:Bitwarden.AutoType.Desktop"
+             xmlns:services="clr-namespace:Bitwarden.AutoType.Desktop.Services"
+             xmlns:views="clr-namespace:Bitwarden.AutoType.Desktop.Views"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance local:HotkeyViewModel}">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Bitwarden.AutoType.Desktop;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <DataTemplate x:Key="BigKey">
+                <Border Style="{StaticResource Key}" MinWidth="44" Height="44" Padding="12,0" Margin="0,0,8,0" CornerRadius="7" BorderThickness="1,1,1,4">
+                    <TextBlock Text="{Binding}" Style="{StaticResource Key.Text}" FontSize="17" />
+                </Border>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Foreground="{DynamicResource Brush.Text}">
+        <StackPanel>
+            <TextBlock Text="Press it while the cursor is in the user name field of a sign-in window." Style="{StaticResource Text.Soft}" Margin="0,-4,0,12" />
+            <Border x:Name="Recorder" Focusable="True" FocusVisualStyle="{x:Null}" Padding="28" AutomationProperties.Name="The new hotkey"
+                    PreviewKeyDown="Recorder_KeyDown" PreviewKeyUp="Recorder_KeyUp">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel MinHeight="44">
+                    <Button x:Name="ChangeButton" DockPanel.Dock="Right" Content="Change" Command="{Binding ChangeCommand}" Margin="16,0,0,0" Visibility="{Binding IsResting, Converter={StaticResource ShownWhen}}" />
+                    <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" Focusable="False" Margin="16,0,0,0" Visibility="{Binding IsRecording, Converter={StaticResource ShownWhen}}" />
+                    <ItemsControl ItemsSource="{Binding Keys}" ItemTemplate="{StaticResource BigKey}" Focusable="False" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <TextBlock Text="Hold the keys down together, for example Ctrl, Alt and a letter." Style="{StaticResource Text}" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="{Binding IsRecording, Converter={StaticResource ShownWhen}}" />
+                </DockPanel>
+            </Border>
+            <ContentControl Content="{Binding Advice}" ContentTemplate="{StaticResource Template.Advice}" Focusable="False" Margin="0,12,0,0" />
+            <TextBlock Text="{Binding AltGrText}" Style="{StaticResource Text.Small}" Margin="0,12,0,0" Visibility="{Binding AltGrText, Converter={StaticResource ShownWhen}}" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

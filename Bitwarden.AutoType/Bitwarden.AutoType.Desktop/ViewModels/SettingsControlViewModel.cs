@@ -92,6 +92,9 @@ public partial class SettingsControlViewModel
 
     private string? _authorizationFailure;
 
+    /// <summary>Why the last sign-in or sign-out did not work, or null.</summary>
+    public string? Failure => _authorizationFailure;
+
     private readonly Action<BitwardenClientConfiguration>? _save;
     private readonly BitwardenService? _bitwardenService;
     private readonly StateController<AutoTypeConfigurationStates> _state;
@@ -359,7 +362,7 @@ public partial class SettingsControlViewModel
 
             if (!success)
             {
-                _authorizationFailure = "Fill in all the fields to authorize this device.";
+                _authorizationFailure = "Fill in all the fields.";
             }
         }
         catch (Exception e)
