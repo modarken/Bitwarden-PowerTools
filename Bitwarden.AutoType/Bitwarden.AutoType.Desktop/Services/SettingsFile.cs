@@ -295,6 +295,13 @@ public sealed class SettingsFile<T>(string path, string contents, string? partPr
 
         var isCopied = Bring(versions[1]);
         var isWritten = Bring(versions[0]);
+        if (versions[2].State == State.InUse)
+        {
+            // It may be the newest one. The next start looks again.
+            HasOldVersion = true;
+            return;
+        }
+
         _ = Finish(isCopied && isWritten, text);
     }
 

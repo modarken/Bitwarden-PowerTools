@@ -364,6 +364,33 @@ public sealed class SettingsFileTests : IDisposable
         Assert.Equal(("NEW", null), (settings.refresh_token, settings.trusted_certificate_sha256));
     }
 
+    /// <summary>Here Windows lets the waiting version be deleted, but not read.</summary>
+    [Fact]
+    public void WaitingVersionThatCannotBeReadIsKept()
+    {
+        var file = Create();
+        var settings = file.Load();
+        settings.refresh_token = "REFRESH";
+        file.Save(settings);
+        using (Hold(_path))
+        using (Hold(_path + ".bak"))
+        {
+            settings.refresh_token = null;
+            file.Save(settings);
+        }
+
+        using (Lock(_path + ".next"))
+        {
+            file = Create();
+            Assert.Equal("REFRESH", file.Load().refresh_token);
+            Assert.True(file.HasOldVersion);
+        }
+
+        file = Create();
+        Assert.Null(file.Load().refresh_token);
+        Assert.False(file.HasOldVersion);
+    }
+
     [Fact]
     public void ClockThatWasSetBackDoesNotMakeANewVersionOlder()
     {
