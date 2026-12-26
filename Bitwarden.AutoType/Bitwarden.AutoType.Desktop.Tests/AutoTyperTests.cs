@@ -140,6 +140,7 @@ public class AutoTyperTests
     [Theory]
     [InlineData(LeftButton)]
     [InlineData((byte)0x1B)]
+    [InlineData((byte)VirtualKeys.CapsLock)]
     [InlineData((byte)0x58)]
     [InlineData(Control)]
     public async Task UserInputStopsEvenWhenItIsOverAlready(byte key)
@@ -271,6 +272,31 @@ public class AutoTyperTests
 
         Assert.Equal(TypingEnd.Typed, (await TypeRuleAsync("a{PASSWORD}", "aB1")).End);
         Assert.Equal("a a B +31 -31", _desktop.Log);
+    }
+
+    [Fact]
+    public async Task CapsLockIsAskedAgainInEveryRun()
+    {
+        _desktop.Layout["a"] = new(0x41, false, true);
+
+        await TypeRuleAsync("a");
+        _desktop.CapsLock = true;
+        await TypeRuleAsync("a");
+        _desktop.CapsLock = false;
+        await TypeRuleAsync("a");
+
+        Assert.Equal("+41 -41 a +41 -41", _desktop.Log);
+    }
+
+    [Fact]
+    public async Task ChangeOfCapsLockInAPauseStops()
+    {
+        _desktop.Layout["a"] = new(0x41, false, true);
+        _desktop.OnDelay = () => _desktop.CapsLock = _desktop.Waited >= TimeSpan.FromSeconds(5);
+
+        var result = await TypeRuleAsync("a{5000}{PASSWORD}", "a");
+
+        Assert.Equal((TypingEnd.UserInput, "+41 -41"), (result.End, _desktop.Log));
     }
 
     [Theory]

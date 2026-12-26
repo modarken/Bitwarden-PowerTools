@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Bitwarden.AutoType.Desktop.Windows.Native;
 
@@ -29,7 +30,20 @@ public sealed class WindowsTypingDesktop : ITypingDesktop
 
     public void TypeCharacter(string character) => Send(KeyboardInput.ForCharacter(character));
 
-    public bool IsCapsLockOn() => (WindowsDLLs.GetKeyState((int)VirtualKeys.CapsLock) & 1) != 0;
+    public bool IsCapsLockOn() => IsSwitchedOn(VirtualKeys.CapsLock);
+
+    /// <summary>
+    /// Windows tells each thread what that thread has seen of the keyboard, and a thread without windows sees nothing
+    /// more after its first question. A new thread starts with the state of this moment.
+    /// </summary>
+    public static bool IsSwitchedOn(VirtualKeys key)
+    {
+        var isOn = false;
+        var thread = new Thread(() => isOn = (WindowsDLLs.GetKeyState((int)key) & 1) != 0);
+        thread.Start();
+        thread.Join();
+        return isOn;
+    }
 
     public CharacterKey? FindKey(string character, TargetWindow window, bool isCapsLockOn)
     {
