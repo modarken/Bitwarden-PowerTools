@@ -98,7 +98,7 @@ The app now separates:
 - stored authorization state
 - one-time authorization input
 
-If your Bitwarden account security settings change, the app will require re-authorization before the next sync.
+A changed server address or email counts only after **Save Settings**, and then the app asks you to authorize again.
 
 #### 3. Configure Hotkey (Optional)
 
@@ -292,15 +292,11 @@ This is useful when a title match alone is too broad.
 
 ### Self-Hosted Bitwarden Servers
 
-If you're using a self-hosted Bitwarden instance with a self-signed or untrusted SSL certificate:
+The app checks the certificate of your server with Windows. If Windows trusts it, you are not asked anything.
 
-1. Open **Settings**
-2. Check **Allow Invalid SSL Certificates** ⚠️
-3. Click **Save**
+If Windows does not trust it, for example because it is self-signed, the app sends nothing and asks in **Settings**. It shows who the certificate was issued to and by, its dates and its fingerprint. After a **Yes** it accepts exactly this certificate for exactly this server. Another certificate later brings the question back.
 
-⚠️ **Security Warning**: Enabling this option bypasses SSL certificate validation. Only use with self-hosted servers you trust.
-
-**For maximum security**: Keep this option disabled when connecting to cloud Bitwarden or servers with valid SSL certificates.
+The app asks as well before it uses a server address with `http` for the first time, and when the server wants a weaker key setting (KDF iterations) than before. It never uses fewer than 5,000 PBKDF2 iterations, the limit of Bitwarden's own clients.
 
 For more details, see [@docs/SSL-Certificate-Configuration.md](@docs/SSL-Certificate-Configuration.md).
 
@@ -372,6 +368,16 @@ You can add multiple `AutoType:Custom` fields to a single Bitwarden entry for di
    - Use [regex101.com](https://regex101.com/) to test your pattern
    - Make sure to use `.NET (C#)` flavor
 
+**Problem**: A message says that nothing, or only a part, was typed.
+
+The app types into the window that was in front when you pressed the hotkey, and into no other. It stops for good when:
+- another window comes to the front, also a dialog of the same program, or the window closes
+- you press a key or a mouse button while it types
+- the hotkey is still held down after two seconds
+- the window title changes before the first key
+
+Clear what was typed and press the hotkey again.
+
 **Problem**: Auto-type works for most windows but not RDP/UAC prompts.
 
 **Solution:**
@@ -395,16 +401,16 @@ You can add multiple `AutoType:Custom` fields to a single Bitwarden entry for di
    - Open the Bitwarden web vault in a browser
    - Check firewall/antivirus isn't blocking the app
 4. ✅ For self-hosted servers:
-   - Ensure the server certificate is valid or trusted
+   - If the server certificate is not trusted by Windows, answer the question in **Settings**
    - Check that the server is reachable from your network
 5. ✅ If the app reports re-authorization is required:
-   - This can happen after account security changes such as KDF updates
+   - This happens after you change the server address or the email
    - Complete the authorization flow again before syncing
 
 **Problem**: The app says "Sign-in stopped" or "Not connected, trying again"
 
 - **Not connected, trying again**: the fault may pass, for example no network or a busy server. The app tries again by itself, with pauses that grow from 5 seconds to 15 minutes, or as long as the server asks for.
-- **Sign-in stopped**: the server refused the sign-in for a reason that does not go away by itself, such as a changed password or a withdrawn API key. The app stops asking until you choose **Sync Now**, save the settings, authorize the device again, or restart the app.
+- **Sign-in stopped**: the app needs your answer in **Settings**, or the server refused the sign-in for a reason that does not go away by itself, such as a changed password or a withdrawn API key. The app stops asking until you choose **Sync Now**, save the settings, authorize the device again, or restart the app.
 
 **Accounts that the app cannot read**
 

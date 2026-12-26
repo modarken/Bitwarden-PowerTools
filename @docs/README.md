@@ -8,7 +8,7 @@ Current docs:
 - `../CONTRIBUTING.md`: contributor and pull request workflow.
 - `ElevationDetection.md`: notes about protected windows and elevation behavior.
 - `Pre-Release-Code-Review.md`: historical snapshot of the first public release review.
-- `SSL-Certificate-Configuration.md`: self-hosted and invalid-certificate guidance.
+- `SSL-Certificate-Configuration.md`: which server the app talks to, certificates, http and the key setting.
 - `bitwarden.design.ipynb`: design and exploratory notebook.
 
 Removed historical docs:
