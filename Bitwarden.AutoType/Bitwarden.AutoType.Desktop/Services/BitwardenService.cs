@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -376,6 +377,7 @@ public class BitwardenService : WPFBackgroundService
     {
         lock (_accountLock)
         {
+            _settingsFile?.CatchUp();
             var configuration = _bitwardenClientConfiguration;
             if (_state.GetState() == AutoTypeConfigurationStates.NotConfigured || !configuration.HasUsableAuthorization())
             {
@@ -452,6 +454,7 @@ public class BitwardenService : WPFBackgroundService
 
     private void EnsureDeviceIdentity()
     {
+        _settingsFile?.CatchUp(isLastTime: true);
         if (string.IsNullOrEmpty(_bitwardenClientConfiguration.device_identifier))
         {
             _bitwardenClientConfiguration.device_identifier = Guid.NewGuid().ToString();
@@ -794,6 +797,8 @@ public class BitwardenService : WPFBackgroundService
         bool changed;
         lock (_accountLock)
         {
+            _settingsFile?.CatchUp(isLastTime: true);
+
             // An older version may have saved a space at the end.
             var configuration = _bitwardenClientConfiguration;
             changed = !string.Equals(configuration.base_address?.Trim(), address, StringComparison.Ordinal)
@@ -823,6 +828,7 @@ public class BitwardenService : WPFBackgroundService
     {
         lock (_accountLock)
         {
+            _settingsFile?.CatchUp();
             var configuration = _bitwardenClientConfiguration;
             switch (question)
             {
@@ -854,6 +860,7 @@ public class BitwardenService : WPFBackgroundService
     {
         lock (_accountLock)
         {
+            _settingsFile?.CatchUp(isLastTime: true);
             _bitwardenClientConfiguration.trusted_certificate_server = null;
             _bitwardenClientConfiguration.trusted_certificate_sha256 = null;
         }
@@ -866,11 +873,12 @@ public class BitwardenService : WPFBackgroundService
     /// Signs out. This is also the way for somebody who put a certificate of their own on a server that Windows trusted
     /// before: with nothing stored, the next sign-in asks about it.
     /// </summary>
-    /// <returns>False when a file that could not be read, and can hold an old sign-in, could not be deleted.</returns>
-    public bool ClearStoredAuthorization(bool clearApiCredentials)
+    /// <returns>What the user has to know when the old sign-in is still in a file, or null.</returns>
+    public string? ClearStoredAuthorization(bool clearApiCredentials)
     {
         lock (_accountLock)
         {
+            _settingsFile?.CatchUp(isLastTime: true);
             AuthorizationStateHelper.ClearStoredAuthorization(_bitwardenClientConfiguration, clearApiCredentials);
             if (_bitwardenClientConfiguration.windows_trusted_server is { } server)
             {
@@ -881,12 +889,28 @@ public class BitwardenService : WPFBackgroundService
             ResetCachedSession();
         }
 
-        PersistConfigurationState();
-        return _settingsFile?.DeleteUnreadableFiles() ?? true;
+        try
+        {
+            PersistConfigurationState();
+        }
+        catch (IOException)
+        {
+            return "The sign-in was not cleared, because Windows does not let AutoType write its settings. It would be back after the next start. Choose Clear Stored Authorization again in a moment.";
+        }
+
+        var isDeleted = _settingsFile?.DeleteUnreadableFiles() != false;
+        if (_settingsFile?.HasOldVersion == true)
+        {
+            return "The sign-in was not cleared from every file, because another program uses one of them. AutoType does not use it any more and clears it at the next start. Or choose Clear Stored Authorization again in a moment.";
+        }
+
+        return isDeleted
+            ? null
+            : "An unreadable file that can hold an old sign-in could not be deleted, because another program uses it. Choose Clear Stored Authorization again in a moment.";
     }
 
-    /// <summary>Whether a file that could not be read is still there. It can hold a sign-in.</summary>
-    public bool HasUnreadableSettings => _settingsFile?.HasUnreadableFiles == true;
+    /// <summary>Whether a file is left that can hold an old sign-in.</summary>
+    public bool HasOldSettings => _settingsFile is { HasUnreadableFiles: true } or { HasOldVersion: true };
 
     public byte[]? GetEncryptionKey()
     {

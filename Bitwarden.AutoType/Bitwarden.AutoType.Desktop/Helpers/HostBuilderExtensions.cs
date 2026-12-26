@@ -13,14 +13,14 @@ public static class HostBuilderExtensions
     public static readonly JsonSerializerOptions SerializerOptions = new JsonSerializerOptions()
     { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <param name="contents">Completes "The file with your ...".</param>
+    /// <inheritdoc cref="SettingsFile{T}"/>
     public static IHostBuilder ConfigureUserLocalAppDataJsonFile<T>(this IHostBuilder hostBuilder, string folderName,
-        string fileName, string contents, out T instance, out Action<T> saveSettingsToFile) where T : class, new()
+        string fileName, string contents, out T instance, out Action<T> saveSettingsToFile, string? partProblem = null) where T : class, new()
     {
         var dataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), folderName);
         Directory.CreateDirectory(dataPath);
 
-        var file = new SettingsFile<T>(Path.Combine(dataPath, fileName), contents);
+        var file = new SettingsFile<T>(Path.Combine(dataPath, fileName), contents, partProblem);
         var singleton = instance = file.Load();
         Action<T> save = saveSettingsToFile = file.Save;
 

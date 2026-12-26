@@ -49,11 +49,13 @@ public partial class App : Application
 
         _host = Microsoft.Extensions.Hosting.Host.CreateDefaultBuilder()
         .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "client.settings.json", "sign-in",
-            out BitwardenClientConfiguration clientSettings, out Action<BitwardenClientConfiguration> saveClientSettingsToFile)
+            out BitwardenClientConfiguration clientSettings, out Action<BitwardenClientConfiguration> saveClientSettingsToFile,
+            partProblem: "A part of your sign-in could not be read. Check the address and the email in Settings, and authorize this device again.")
         .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "autotype.settings.json", "hotkey",
             out AutoTypeSettings autoTypeSettings, out Action<AutoTypeSettings> autoTypeSaveSettingsToFile)
         .ConfigureUserLocalAppDataJsonFile(BitwardenConstants.DefaultDataFolderName, "backup.settings.json", "backup settings",
-            out BackupSettings backupSettings, out Action<BackupSettings> saveBackupSettingsToFile)
+            out BackupSettings backupSettings, out Action<BackupSettings> saveBackupSettingsToFile,
+            partProblem: "The password for scheduled backups could not be read. Enter it again.")
         .ConfigureServices((hostContext, services) => // configuration
         {
             // verify all configuration is set or set state to not configured

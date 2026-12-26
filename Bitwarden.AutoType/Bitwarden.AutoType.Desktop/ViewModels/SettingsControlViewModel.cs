@@ -162,7 +162,7 @@ public partial class SettingsControlViewModel
                 || BitwardenClientConfiguration.RefusesOtherCertificates(BitwardenClientConfiguration.windows_trusted_server)
                 || !string.IsNullOrWhiteSpace(BitwardenClientConfiguration.authorization_method)
                 || BitwardenClientConfiguration.authorization_invalidated
-                || _bitwardenService?.HasUnreadableSettings == true);
+                || _bitwardenService?.HasOldSettings == true);
 
         var server = BitwardenClientConfiguration?.GetServerConnection();
         ShowQuestion(_signInQuestion ?? SyncStatus.Question ?? server?.GetPlainHttpQuestion());
@@ -397,10 +397,10 @@ public partial class SettingsControlViewModel
             return;
         }
 
-        var isAllGone = true;
+        string? problem = null;
         if (_bitwardenService != null)
         {
-            isAllGone = _bitwardenService.ClearStoredAuthorization(clearApiCredentials: true);
+            problem = _bitwardenService.ClearStoredAuthorization(clearApiCredentials: true);
         }
         else
         {
@@ -410,9 +410,7 @@ public partial class SettingsControlViewModel
         }
 
         AuthorizationInputMode = AuthorizationInputMode.None;
-        _authorizationFailure = isAllGone
-            ? null
-            : "An unreadable file that can hold an old sign-in could not be deleted. Choose Clear Stored Authorization again in a moment.";
+        _authorizationFailure = problem;
         TakeQuestion();
         ClearEphemeralAuthorizationInputs();
         RefreshAuthorizationState();

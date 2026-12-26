@@ -285,7 +285,7 @@ This is useful when a title match alone is too broad.
 
 - ✅ API credentials are encrypted using **Windows DPAPI**
 - ✅ Scheduled backup passwords are encrypted using **Windows DPAPI**
-- ✅ Settings stored in `%LocalAppData%\Bitwarden-PowerTools`, each with a copy (`.bak`) of the same content. If a file cannot be read, the copy is used, and the unreadable file is kept as `.unreadable-` with the date. You can delete it; **Clear Stored Authorization** deletes the ones that can hold a sign-in.
+- ✅ Settings stored in `%LocalAppData%\Bitwarden-PowerTools`, each with a copy (`.bak`) of the same content. The newest version counts; while one of the two is in use by another program, it waits in `.next`. If a file cannot be read, the copy is used, and the unreadable file is kept as `.unreadable-` with the date. You can delete it; **Clear Stored Authorization** deletes the ones that can hold a sign-in.
 - ✅ **Clear Stored Authorization** removes the vault key, the sign-in and the API key. The server address, the email, the hotkey, the password for scheduled backups and the backup files stay
 - ✅ Master password is treated as one-time input and is not stored
 - ✅ Sensitive stored values are protected per Windows user profile
