@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -76,7 +74,7 @@ public partial class AutoTypeViewModel : IDisposable
     private readonly AutoTypeSettings _autoTypeSettings;
     private readonly Action<AutoTypeSettings> _save;
     private readonly StateController<AutoTypeConfigurationStates> _state;
-    private List<CachedAutoTypeEntry>? _regexLookup;
+    private IReadOnlyList<CachedAutoTypeEntry>? _regexLookup;
 
     public event EventHandler? NoMatchDetected;
 
@@ -153,6 +151,10 @@ public partial class AutoTypeViewModel : IDisposable
 
     [ObservableProperty]
     private ObservableCollection<CipherDisplay>? _ciphers;
+
+    /// <summary>What of the vault could not be used, or null.</summary>
+    [ObservableProperty]
+    private string? _vaultNotice;
 
     [ObservableProperty]
     private bool _isAutoTypeEnabled = false;
@@ -241,6 +243,7 @@ public partial class AutoTypeViewModel : IDisposable
         _regexLookup = null;
         Ciphers = null;
         FilteredCiphers = null;
+        VaultNotice = null;
         OnPropertyChanged(nameof(Ciphers));
         OnPropertyChanged(nameof(FilteredCiphers));
     }
@@ -268,104 +271,13 @@ public partial class AutoTypeViewModel : IDisposable
 
     private void OnDatabaseUpdated(SyncResponse syncResponse)
     {
-        List<CachedAutoTypeEntry> expressions = new();
+        var accountKey = _bitwardenService.GetEncryptionKey()
+            ?? throw new InvalidOperationException("Unable to get decryption key from configuration");
 
-        var decryptionKey = _bitwardenService.GetEncryptionKey();
-
-        if (decryptionKey is null)
-        {
-            throw new Exception("Unable to get decryption key from configuration");
-        }
-
-        var serializerOptions = new JsonSerializerOptions() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-        var ciphers = new List<CipherDisplay>();
-
-        if (syncResponse.Ciphers != null && decryptionKey != null)
-        {
-            // Iterate through ciphers and check for custom fields with the specified title name
-            foreach (Cipher cipher in syncResponse.Ciphers)
-            {
-                if (cipher is null)
-                {
-                    continue;
-                }
-
-                if (cipher.Fields != null && cipher.Fields.Any())
-                {
-                    foreach (Field1 field in cipher.Fields)
-                    {
-                        var name = BitwardenCrypto.DecryptEntry(field.Name!, decryptionKey!, true);
-
-                        if (name is not null && name.Equals(Constants.BitwardenCustomFieldName, StringComparison.OrdinalIgnoreCase))
-                        {
-                            try
-                            {
-                                var value = BitwardenCrypto.DecryptEntry(field.Value!, decryptionKey!, true);
-
-                                if (value is not null
-                                    && JsonSerializer.Deserialize<AutoTypeCustomField>(value, serializerOptions)
-                                    is AutoTypeCustomField autoTypeCustomField)
-                                {
-                                    string? cipherName = null;
-                                    if (cipher.Name is string)
-                                    {
-                                        cipherName = BitwardenCrypto.DecryptEntry(cipher.Name, decryptionKey!, true);
-                                    }
-
-                                    string? userName = null;
-                                    if (cipher.Login?.Username is not null)
-                                    {
-                                        userName = BitwardenCrypto.DecryptEntry(cipher.Login.Username, decryptionKey!, true);
-                                    }
-
-                                    autoTypeCustomField.Name = cipherName;
-                                    autoTypeCustomField.UserName = userName;
-
-                                    if (!AutoTypeRuleMatcher.TryCreateMatcher(autoTypeCustomField, out var matcher, out var error))
-                                    {
-                                        throw new InvalidOperationException(error ?? "Unable to build matcher.");
-                                    }
-
-                                    expressions.Add(new CachedAutoTypeEntry(autoTypeCustomField, matcher!, cipher));
-
-                                    if (cipherName is not null)
-                                    {
-                                        var id = cipher.Id;
-
-                                        if (!ciphers.Any(c => c.Id == id))
-                                        {
-                                            ciphers.Add(new CipherDisplay { Id = id, Name = cipherName, User = userName });
-                                        }
-                                    }
-                                }
-                                else
-                                {
-                                    throw new Exception("Unable to Deserialize field.Value");
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                _logger.LogWarning(ex,
-                                    "Skipping invalid AutoType rule for cipher '{CipherId}'",
-                                    cipher.Id ?? "unknown");
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (ciphers.Count > 0)
-        {
-            Ciphers = new ObservableCollection<CipherDisplay>(ciphers.OrderBy(c => c.Name));
-        }
-        else
-        {
-            Ciphers = null;
-        }
-
-        _regexLookup = expressions;
-
+        var vault = VaultRules.Read(syncResponse, accountKey, _logger);
+        Ciphers = vault.Logins.Count > 0 ? new ObservableCollection<CipherDisplay>(vault.Logins) : null;
+        _regexLookup = vault.Rules;
+        VaultNotice = vault.Notice;
         OnFilterSearchTextChanged(FilterSearchText);
     }
 

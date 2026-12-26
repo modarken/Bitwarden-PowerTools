@@ -1,0 +1,139 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Bitwarden.AutoType.Desktop.Models;
+using Bitwarden.Core.Crypto;
+using Bitwarden.Core.Models;
+using Microsoft.Extensions.Logging;
+
+namespace Bitwarden.AutoType.Desktop.Services;
+
+/// <summary>The rules in a vault, and how much of it could not be used. Never stored.</summary>
+/// <param name="Logins">The logins that have a rule.</param>
+/// <param name="UnreadableEntries">Entries with a field that could not be decrypted.</param>
+/// <param name="InvalidRules">Fields with the name of a rule and a text that is none.</param>
+public sealed record VaultRules(
+    IReadOnlyList<CachedAutoTypeEntry> Rules,
+    IReadOnlyList<CipherDisplay> Logins,
+    int UnreadableEntries,
+    int InvalidRules)
+{
+    /// <summary>What the user has to know about the rest, or null.</summary>
+    public string? Notice
+    {
+        get
+        {
+            var lines = new List<string>();
+            Add(UnreadableEntries, "1 entry could not be read.", "{0} entries could not be read.");
+            Add(InvalidRules, "1 rule is not valid and is not used.", "{0} rules are not valid and are not used.");
+            return lines.Count == 0 ? null : string.Join('\n', lines);
+
+            void Add(int count, string one, string many)
+            {
+                if (count > 0)
+                {
+                    lines.Add(count == 1 ? one : string.Format(many, count));
+                }
+            }
+        }
+    }
+
+    /// <summary>A broken entry or rule is counted and left out. It never takes the others with it.</summary>
+    public static VaultRules Read(SyncResponse vault, byte[] accountKey, ILogger logger)
+    {
+        var rules = new List<CachedAutoTypeEntry>();
+        var logins = new List<CipherDisplay>();
+        var (unreadableEntries, invalidRules) = (0, 0);
+        foreach (var cipher in vault.Ciphers ?? [])
+        {
+            if (cipher?.Fields is not { Length: > 0 } fields)
+            {
+                continue;
+            }
+
+            var isReadable = true;
+            foreach (var field in fields)
+            {
+                string? text;
+                try
+                {
+                    // A field without a name is no rule. Some imports make them.
+                    if (string.IsNullOrEmpty(field?.Name) || !IsNameOfRule(Decrypt(field.Name, accountKey)))
+                    {
+                        continue;
+                    }
+
+                    text = string.IsNullOrEmpty(field.Value) ? null : Decrypt(field.Value, accountKey);
+                }
+                catch (Exception e)
+                {
+                    isReadable = false;
+                    LogSkipped(cipher, e);
+                    continue;
+                }
+
+                try
+                {
+                    var rule = CreateRule(cipher, text, accountKey);
+                    rules.Add(rule);
+                    if (rule.Field.Name is { } name && !logins.Any(login => login.Id == cipher.Id))
+                    {
+                        logins.Add(new CipherDisplay { Id = cipher.Id, Name = name, User = rule.Field.UserName });
+                    }
+                }
+                catch (Exception e)
+                {
+                    invalidRules++;
+                    LogSkipped(cipher, e);
+                }
+            }
+
+            unreadableEntries += isReadable ? 0 : 1;
+        }
+
+        return new VaultRules(rules, [.. logins.OrderBy(login => login.Name)], unreadableEntries, invalidRules);
+
+        // The text of the exception can hold a part of the rule.
+        void LogSkipped(Cipher cipher, Exception e) =>
+            logger.LogWarning("Skipping a field of entry '{CipherId}': {Reason}", cipher.Id ?? "unknown", e.GetType().Name);
+    }
+
+    private static bool IsNameOfRule(string name) => name.Equals(Constants.BitwardenCustomFieldName, StringComparison.OrdinalIgnoreCase);
+
+    private static CachedAutoTypeEntry CreateRule(Cipher cipher, string? text, byte[] key)
+    {
+        if (text is null || JsonSerializer.Deserialize<AutoTypeCustomField>(text) is not { } field)
+        {
+            throw new InvalidDataException();
+        }
+
+        if (!AutoTypeRuleMatcher.TryCreateMatcher(field, out var matcher, out _))
+        {
+            throw new InvalidDataException();
+        }
+
+        field.Name = TryDecrypt(cipher.Name, key);
+        field.UserName = TryDecrypt(cipher.Login?.Username, key);
+        return new CachedAutoTypeEntry(field, matcher!, cipher);
+    }
+
+    /// <summary>These are only shown, so a rule works without them.</summary>
+    private static string? TryDecrypt(string? text, byte[] key)
+    {
+        try
+        {
+            return string.IsNullOrEmpty(text) ? null : Decrypt(text, key);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static string Decrypt(string text, byte[] key)
+    {
+        return BitwardenCrypto.DecryptEntry(text, key) ?? throw new InvalidDataException();
+    }
+}
