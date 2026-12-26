@@ -9,7 +9,7 @@ using Bitwarden.AutoType.Desktop.Helpers;
 
 namespace Bitwarden.AutoType.Desktop.Services;
 
-/// <param name="Copied">The names of the files that got a copy now, or whose copy was found.</param>
+/// <param name="Copied">The files that got a copy now, or whose copy was found: the name of each one and the hash of its content.</param>
 /// <param name="HasFailed">At least one file is still only where an installer deletes it.</param>
 /// <param name="HasCopies">There are copies of encrypted files among the documents, from now or from before.</param>
 public sealed record BackupCopyResult(IReadOnlyList<string> Copied, bool HasFailed, bool HasCopies)
@@ -86,7 +86,7 @@ public static partial class BackupCopies
 
     /// <summary>Runs at each start, because a file may have been in use the last time.</summary>
     /// <param name="chosen">The folder that the user chose, or the usual one.</param>
-    /// <param name="known">The files that have a copy already. The user may have deleted it since then.</param>
+    /// <param name="known">What <see cref="BackupCopyResult.Copied"/> said before. The user may have deleted a copy since then.</param>
     /// <param name="checksKnown">Compares those again too. It takes time, so only while somebody reads the result.</param>
     public static BackupCopyResult Create(string chosen, IReadOnlyCollection<string> known, bool checksKnown)
     {
@@ -139,7 +139,7 @@ public static partial class BackupCopies
 
             foreach (var file in files.ToList())
             {
-                if (TryCopy(file.File, onThisPc))
+                if (TryCopy(file.File, onThisPc) is not null)
                 {
                     files.Remove(file);
                     TryWriteNote(onThisPc, [.. missing, .. files.Select(left => left.Name)]);
@@ -199,7 +199,7 @@ public static partial class BackupCopies
     /// <param name="mixed">A folder that can hold parts of the program too.</param>
     /// <param name="documents">For the encrypted files.</param>
     /// <param name="onThisPc">For the others.</param>
-    /// <param name="known">The names of files that need no copy any more.</param>
+    /// <param name="known">The files that need no copy any more, by name and content. Another file can get the name of an old one.</param>
     public static BackupCopyResult Create(string[] folders, string? mixed, string documents, string onThisPc, IReadOnlyCollection<string> known, bool checksKnown = false)
     {
         var copied = new List<string>();
@@ -238,7 +238,21 @@ public static partial class BackupCopies
         };
     }
 
-    private static bool IsKnown(string file, IReadOnlyCollection<string> known) => known.Contains(Path.GetFileName(file), StringComparer.OrdinalIgnoreCase);
+    /// <summary>A file that cannot be read is not known, because it can have other content now.</summary>
+    private static bool IsKnown(string file, IReadOnlyCollection<string> known)
+    {
+        try
+        {
+            return known.Count > 0 && known.Contains(Identify(file, GetContent(file).Hash), StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>No name of a file has this sign in it.</summary>
+    private static string Identify(string file, string hash) => $"{Path.GetFileName(file)}|{hash}";
 
     private static bool HasCopy(string file, string folder)
     {
@@ -274,9 +288,9 @@ public static partial class BackupCopies
         var isWhole = true;
         foreach (var file in files.Where(file => !IsKnown(file, known)))
         {
-            if (TryCopy(file, to))
+            if (TryCopy(file, to) is { } hash)
             {
-                copied.Add(Path.GetFileName(file));
+                copied.Add(Identify(file, hash));
             }
             else
             {
@@ -299,8 +313,11 @@ public static partial class BackupCopies
         }
     }
 
-    /// <summary>True when there is a file with the same content afterwards. Another file with the same name stays as it is.</summary>
-    private static bool TryCopy(string file, string to)
+    /// <summary>
+    /// The hash of the content when there is a file with the same content afterwards, or null. Another file with the same
+    /// name stays as it is, and the copy gets a number.
+    /// </summary>
+    private static string? TryCopy(string file, string to)
     {
         var part = "";
         try
@@ -308,7 +325,7 @@ public static partial class BackupCopies
             // Without a folder for documents.
             if (!Path.IsPathFullyQualified(to))
             {
-                return false;
+                return null;
             }
 
             Directory.CreateDirectory(to);
@@ -318,7 +335,7 @@ public static partial class BackupCopies
             {
                 if (GetContent(target) == content)
                 {
-                    return true;
+                    return content.Hash;
                 }
 
                 target = Path.Combine(to, $"{Path.GetFileNameWithoutExtension(file)} ({i}){Path.GetExtension(file)}");
@@ -329,15 +346,15 @@ public static partial class BackupCopies
             File.Copy(file, part);
             if (GetContent(part) != content)
             {
-                return false;
+                return null;
             }
 
             File.Move(part, target);
-            return true;
+            return content.Hash;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
         finally
         {

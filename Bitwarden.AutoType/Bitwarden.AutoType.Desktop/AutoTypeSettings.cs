@@ -27,7 +27,7 @@ public class AutoTypeSettings
     /// </summary>
     public bool HadBackups { get; set; }
 
-    /// <summary>The names of the backup files that have a copy among the documents. It is not made again when the user deletes it.</summary>
+    /// <summary>The old backup files that got a copy, by name and hash of the content. It is not made again when the user deletes it.</summary>
     public string[] CopiedBackups { get; set; } = [];
 
     /// <summary>A message of Windows has said that there are no backups any more.</summary>

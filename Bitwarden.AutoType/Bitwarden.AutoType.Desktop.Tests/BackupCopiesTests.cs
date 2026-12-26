@@ -52,13 +52,14 @@ public sealed class BackupCopiesTests : IDisposable
         Assert.Equal(before, Read(_from));
 
         // Once more: the same files are recognized, and there is no second copy.
-        Assert.Equal((4, false, true, 2), Say(Create()));
+        var again = Create();
+        Assert.Equal((4, false, true, 2), Say(again));
         Assert.Equal((2, 2), (Read(_to).Length, Read(_here).Length));
 
         // A copy that the user deleted does not come back.
         File.Delete(Path.Combine(_to, "backup-1.bwbackup"));
         Directory.Delete(_here, recursive: true);
-        Assert.Equal((0, false, true, 0), Say(Create("BACKUP-1.bwbackup", "backup-2.bwbackup", "backup-1.json", "notes.txt")));
+        Assert.Equal((0, false, true, 0), Say(Create([.. again.Copied.Select(file => file.ToUpperInvariant())])));
         Assert.Equal(["backup-2.bwbackup: two"], Read(_to));
         Assert.False(Directory.Exists(_here));
     }
@@ -86,20 +87,52 @@ public sealed class BackupCopiesTests : IDisposable
         Assert.Equal(["backup-1 (2).bwbackup: three", "backup-1 (3).bwbackup: one", "backup-1.bwbackup: two"], Read(_to));
     }
 
+    /// <summary>An older version that is installed again can make a file with the name of one that was copied before.</summary>
+    [Theory]
+    [InlineData("backup-1.bwbackup", "backup-1 (2).bwbackup")]
+    [InlineData("backup-1.json", "backup-1 (2).json")]
+    public void AKnownNameWithOtherContentGetsACopyOfItsOwn(string name, string numbered)
+    {
+        var to = name.EndsWith(".json", StringComparison.Ordinal) ? _here : _to;
+        var file = Write(_from, name, "one");
+        string[] known = [.. Create().Copied];
+        Write(_from, name, "two"); // the same size
+        var result = Create(known);
+        Assert.False(result.HasFailed);
+        Assert.Equal(new[] { $"{numbered}: two", $"{name}: one" }.Order(StringComparer.Ordinal), Read(to));
+        Assert.Equal([$"{name}: two"], Read(_from));
+
+        // Both are known now, and a copy that the user deleted does not come back.
+        known = [.. known, Assert.Single(result.Copied)];
+        File.Delete(Path.Combine(to, numbered));
+        Assert.Empty(Create(known).Copied);
+        Assert.Equal([$"{name}: one"], Read(to));
+
+        // Nobody can say what is in it now.
+        using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True(Create(known).HasFailed);
+        }
+    }
+
     [Fact]
     public void AFileInUseIsAFailureAndTheNextTimeItWorks()
     {
         Write(_from, "backup-1.bwbackup", "one");
         var used = Write(_from, "backup-2.bwbackup", "two");
+        string[] known;
         using (File.Open(used, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             var result = Create();
-            Assert.Equal(("backup-1.bwbackup", true), (Assert.Single(result.Copied), result.HasFailed));
+            known = [.. result.Copied];
+            Assert.StartsWith("backup-1.bwbackup|", Assert.Single(known));
+            Assert.True(result.HasFailed);
         }
 
         Assert.Equal(["backup-1.bwbackup: one"], Read(_to)); // and nothing half
-        var next = Create("backup-1.bwbackup");
-        Assert.Equal(("backup-2.bwbackup", false), (Assert.Single(next.Copied), next.HasFailed));
+        var next = Create(known);
+        Assert.StartsWith("backup-2.bwbackup|", Assert.Single(next.Copied));
+        Assert.False(next.HasFailed);
 
         // The place for the copies is taken by a file, or there are no documents.
         var taken = Write(_folder, "taken", "");
@@ -180,9 +213,11 @@ public sealed class BackupCopiesTests : IDisposable
     {
         Assert.False(Create().AreAllThere); // none
         Write(_from, "backup-1.bwbackup", "one");
-        Assert.True(Create().AreAllThere);
+        var first = Create();
+        string[] known = [.. first.Copied];
+        Assert.True(first.AreAllThere);
         Assert.True(Check().AreAllThere);
-        Assert.False(Create("backup-1.bwbackup").AreAllThere); // known by its name, but not compared
+        Assert.False(Create(known).AreAllThere); // known, but its copy was not compared
 
         Write(_to, "backup-1.bwbackup", "two");
         Assert.False(Check().AreAllThere);
@@ -190,7 +225,7 @@ public sealed class BackupCopiesTests : IDisposable
         Write(_to, "backup-9.bwbackup", "nine");
         Assert.False(Check().AreAllThere);
 
-        BackupCopyResult Check() => BackupCopies.Create([_from], null, _to, _here, ["backup-1.bwbackup"], checksKnown: true);
+        BackupCopyResult Check() => BackupCopies.Create([_from], null, _to, _here, known, checksKnown: true);
     }
 
     [Fact]
@@ -198,15 +233,15 @@ public sealed class BackupCopiesTests : IDisposable
     {
         Write(_from, "backup-1.json", "readable");
         Write(_from, "backup-1.bwbackup", "one");
-        Create();
+        string[] known = [.. Create().Copied];
         Directory.Delete(_here, recursive: true);
         Directory.Delete(_to, recursive: true);
-        var result = Create("backup-1.json", "backup-1.bwbackup");
+        var result = Create(known);
         Assert.Equal((2, 1, 0, false), (result.Originals, result.ReadableOriginals, result.Readable, result.HasCopies));
 
         // The rest of a copy that was stopped is no file of the user.
         Write(_here, "backup-1.json.0123.part", "read");
-        Assert.Equal(0, Create("backup-1.json", "backup-1.bwbackup").Readable);
+        Assert.Equal(0, Create(known).Readable);
     }
 
     private static string Join(IReadOnlyList<BackupLine> lines) => string.Join("\n", lines.Select(line => line.Text));
