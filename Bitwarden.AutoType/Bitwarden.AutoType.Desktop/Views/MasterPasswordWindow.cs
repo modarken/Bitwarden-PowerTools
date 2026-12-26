@@ -21,7 +21,7 @@ public sealed class MasterPasswordWindow : PopupWindow
         model.Finished += (_, answer) =>
         {
             _answer.TrySetResult(answer);
-            Close();
+            CloseOnce();
         };
     }
 

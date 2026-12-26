@@ -23,7 +23,7 @@ public sealed class PickerWindow : PopupWindow
         {
             // The result is known before the window closes, because closing also takes the keyboard away.
             _choice.TrySetResult(choice);
-            Close();
+            CloseOnce();
         };
     }
 

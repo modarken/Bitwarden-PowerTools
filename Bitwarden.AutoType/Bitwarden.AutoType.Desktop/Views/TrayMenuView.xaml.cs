@@ -17,8 +17,6 @@ public partial class TrayMenuView : UserControl
 /// <summary>The menu on the screen, above the clock. It goes when something else gets the keyboard.</summary>
 public sealed class TrayMenuWindow : PopupWindow
 {
-    private bool _isClosing;
-
     public TrayMenuWindow(TrayMenuViewModel model)
     {
         Content = new TrayMenuView(model);
@@ -46,14 +44,5 @@ public sealed class TrayMenuWindow : PopupWindow
     {
         base.OnDeactivated(e);
         CloseOnce();
-    }
-
-    private void CloseOnce()
-    {
-        if (!_isClosing)
-        {
-            _isClosing = true;
-            Close();
-        }
     }
 }

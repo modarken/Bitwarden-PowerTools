@@ -286,6 +286,35 @@ public class PickerTests
         Assert.Null(await choice.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
+    /// <summary>Alt + F4 closes the list, and while it closes it also loses the keyboard.</summary>
+    [Fact]
+    public async Task ClosingTheListOrTheMenuFromOutsideIsNoFault()
+    {
+        var choice = Ui.Run(() =>
+        {
+            var list = new PickerWindow(new PickerViewModel(Request(), _clock));
+            var menu = new TrayMenuWindow(new TrayMenuViewModel(AppStatus.Create(AppStatusTests.Good, DateTimeOffset.Now), isOn: true, () => { }, _ => { }, _ => { }, () => { }));
+            foreach (var (window, show) in new (System.Windows.Window, Action)[] { (list, () => list.ShowAt(default)), (menu, menu.ShowAtClock) })
+            {
+                show();
+                var isAsked = false;
+                window.Closing += (_, _) =>
+                {
+                    isAsked = true;
+                    SendMessage(new System.Windows.Interop.WindowInteropHelper(window).Handle, 0x0006, 0, 0);
+                };
+                SendMessage(new System.Windows.Interop.WindowInteropHelper(window).Handle, 0x0010, 0, 0);
+                Ui.Settle();
+                Assert.True(isAsked);
+                Assert.False(window.IsVisible);
+            }
+
+            return list.Choice;
+        });
+
+        Assert.Null(await choice.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
     [Fact]
     public void Pictures()
     {

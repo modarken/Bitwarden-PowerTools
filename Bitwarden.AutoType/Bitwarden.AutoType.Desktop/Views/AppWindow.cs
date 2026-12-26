@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -27,6 +28,8 @@ public class AppWindow : Window
 /// <summary>A small window over another program: always on top, without a title bar and not in the taskbar.</summary>
 public class PopupWindow : AppWindow
 {
+    private bool _isClosing;
+
     public PopupWindow()
     {
         WindowStyle = WindowStyle.None;
@@ -45,6 +48,25 @@ public class PopupWindow : AppWindow
         // Windows 11 rounds the corners. Windows 10 does not know the wish and leaves them square.
         var round = WindowsConstants.DWMWCP_ROUND;
         _ = WindowsDLLs.DwmSetWindowAttribute(Handle, WindowsConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        _isClosing = true;
+        base.OnClosing(e);
+        _isClosing = !e.Cancel;
+    }
+
+    /// <summary>
+    /// A window that closes also loses the keyboard, for example after Alt + F4 or at the end of the program. WPF does not
+    /// allow to close it a second time then.
+    /// </summary>
+    protected void CloseOnce()
+    {
+        if (!_isClosing)
+        {
+            Close();
+        }
     }
 
     /// <summary>
