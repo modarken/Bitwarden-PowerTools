@@ -37,7 +37,7 @@ public class NoteTests
             _started.Add(program);
             return _start();
         }, () => _exits++);
-        _hotkeyNotes = new HotkeyNotes(_notes, _places, restart, () => _status, () => _opened.Add("settings"), () => _opened.Add("rules"), () => _opened.Add("sync"));
+        _hotkeyNotes = new HotkeyNotes(_notes, _places, restart, () => _status, action => _opened.Add(action.ToString()), _clock);
     }
 
     private void Press(HotkeyOutcome outcome = HotkeyOutcome.NeedsAdministrator, string title = "Server Console", TypingResult? typing = null)
@@ -64,6 +64,25 @@ public class NoteTests
         Assert.Equal((2, 1), (_screen.Shown, _screen.KeyboardTaken));
         Assert.Empty(_started);
         Assert.Empty(_notifier.Messages);
+    }
+
+    [Fact]
+    public void TypingFromAnOldCopyIsSaidOnceADay()
+    {
+        Press(HotkeyOutcome.Typed);
+        Assert.Null(_screen.Open);
+
+        _status = new SyncStatus(SyncState.Stopped, BitwardenFailureKind.ApiKeyRejected, "Reason.", LastSuccess: _clock.GetUtcNow());
+        Press(HotkeyOutcome.Typed);
+        Assert.Equal("Typed, but from an old copy", _screen.Open!.Title);
+        _screen.Answer(_screen.Open.Buttons[0]);
+        Assert.Equal(["OpenAccount"], _opened);
+
+        Press(HotkeyOutcome.Typed);
+        Assert.Null(_screen.Open);
+        _clock.Advance(TimeSpan.FromDays(1));
+        Press(HotkeyOutcome.Typed);
+        Assert.NotNull(_screen.Open);
     }
 
     [Fact]
@@ -248,7 +267,7 @@ public class NoteTests
 
         Assert.Equal("The search is set to “Rules only”. Nothing was typed into “Another window”.", _screen.Open!.Text);
         _screen.Answer(_screen.Open.Buttons[0]);
-        Assert.Equal(["rules"], _opened);
+        Assert.Equal(["MakeRule"], _opened);
     }
 
     [Fact]
@@ -361,7 +380,7 @@ public class NoteTests
         });
     }
 
-    private sealed class RecordingScreen : INoteScreen
+    internal sealed class RecordingScreen : INoteScreen
     {
         public event EventHandler<NoteButton?>? Answered;
 
@@ -404,10 +423,11 @@ public class NoteTests
         }
     }
 
-    private sealed class RecordingNotifier : INotifier
-    {
-        public List<(string Title, string Text, Action OnClick)> Messages { get; } = [];
+}
 
-        public void Notify(string title, string text, Action onClick) => Messages.Add((title, text, onClick));
-    }
+internal sealed class RecordingNotifier : INotifier
+{
+    public List<(string Title, string Text, Action OnClick)> Messages { get; } = [];
+
+    public void Notify(string title, string text, Action onClick) => Messages.Add((title, text, onClick));
 }

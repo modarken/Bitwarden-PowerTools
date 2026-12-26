@@ -8,11 +8,12 @@ namespace Bitwarden.AutoType.Desktop.Services;
 /// <summary>Tells the user near the window what came out of a press of the hotkey, whenever it is not what they expect.</summary>
 /// <param name="places">For taking back what was just remembered.</param>
 /// <param name="getStatus">The state of the connection, for the reason why there are no logins.</param>
-/// <param name="openSettings">Opens the page for the sign-in.</param>
-/// <param name="openRules">Opens the page for making a rule.</param>
-/// <param name="getLogins">Starts a sync.</param>
-public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRestart restart, Func<SyncStatus> getStatus, Action openSettings, Action openRules, Action getLogins)
+/// <param name="run">Does what a button says.</param>
+public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRestart restart, Func<SyncStatus> getStatus, Action<AppAction> run, TimeProvider clock)
 {
+    private static readonly TimeSpan OldCopyAgain = TimeSpan.FromDays(1);
+
+    private DateTimeOffset? _oldCopySaid;
     private bool _isRestarting;
     private bool _isWaitShown;
 
@@ -25,15 +26,16 @@ public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRest
             HotkeyOutcome.NeedsAdministrator => NeedsAdministrator(result.Title, place),
             HotkeyOutcome.NoLogins => NoLogins(getStatus()),
             HotkeyOutcome.NoMatch => new Note(Tone.Quiet, IconKind.Search, "No rule fits this window", $"The search is set to “Rules only”. Nothing was typed into {Quote(result.Title, "this window")}.",
-                [new NoteButton("Make a rule", openRules)]),
+                [new NoteButton("Make a rule", () => run(AppAction.MakeRule)), new NoteButton("Change the search", () => run(AppAction.ChangeSearch))]),
             HotkeyOutcome.Typed when result.NewPlace is { } newPlace => new Note(Tone.Good, IconKind.Check, "Typed, without Enter",
                 $"Look at the fields, then press Enter yourself. The next time {AppName.Short} knows the login for {newPlace.Program} and presses Enter too.",
                 [new NoteButton("Do not remember", () => places.Forget(newPlace, result.LoginId!)), new NoteButton("Got it")]),
+            HotkeyOutcome.Typed => OldCopy(getStatus()),
             HotkeyOutcome.WaitingForCode => new Note(Tone.Quiet, IconKind.Sync, "Waiting for a fresh code",
                 $"The old one ends in {SayTime(result.Wait)}. The new one is typed by itself. A key or a click stops it.", []),
             HotkeyOutcome.CannotCheckMasterPassword => new Note(Tone.Amber, IconKind.Exclamation, "Nothing was typed",
                 $"{AppName.Short} cannot check your master password at the moment, so it does not type “{result.Login}”. Get your logins again and repeat it.",
-                [new NoteButton("Get logins now", getLogins, IsMain: true), new NoteButton("Close")]),
+                [new NoteButton("Get logins now", () => run(AppAction.GetLogins), IsMain: true), new NoteButton("Close")]),
             HotkeyOutcome.TooManyWrongAnswers => new Note(Tone.Amber, IconKind.Lock, "Nothing was typed",
                 $"That was not your master password. {AppName.Short} asks again in {SayTime(result.Wait)}.", []),
             HotkeyOutcome.Stopped when result.Typing is { } typing => Stopped(typing, result.Title),
@@ -94,10 +96,25 @@ public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRest
             SyncState.Connecting or SyncState.Connected => new Note(Tone.Quiet, IconKind.Sync, "One moment",
                 $"{AppName.Short} is still getting your logins from the server. Press the hotkey again shortly.", []),
             SyncState.NotConfigured => new Note(Tone.Red, IconKind.Exclamation, "Nothing was typed",
-                $"{AppName.Short} has no logins, because you are not signed in.", [new NoteButton("Sign in", openSettings, IsMain: true)]),
+                $"{AppName.Short} has no logins, because you are not signed in.", [new NoteButton("Sign in", () => run(AppAction.SignIn), IsMain: true)]),
             _ => new Note(Tone.Red, IconKind.Exclamation, "Nothing was typed",
-                $"{AppName.Short} has no logins. {status.Message}".TrimEnd(), [new NoteButton("Open the settings", openSettings, IsMain: true)]),
+                $"{AppName.Short} has no logins. {status.Message}".TrimEnd(), [new NoteButton("Open Account", () => run(AppAction.OpenAccount), IsMain: true)]),
         };
+    }
+
+    /// <summary>Once a day after typing, while the server refuses the sign-in: a password may have changed since then.</summary>
+    private Note? OldCopy(SyncStatus status)
+    {
+        var now = clock.GetUtcNow();
+        if (status is not { State: SyncState.Stopped, LastSuccess: { } last } || now - _oldCopySaid < OldCopyAgain)
+        {
+            return null;
+        }
+
+        _oldCopySaid = now;
+        return new Note(Tone.Red, IconKind.Exclamation, "Typed, but from an old copy",
+            $"{AppName.Short} got no logins from the server since {TimeText.Say(last, now)}. If the password was changed since then, it did not fit.",
+            [new NoteButton("Open Account", () => run(AppAction.OpenAccount), IsMain: true), new NoteButton("Later")]);
     }
 
     private static Note Stopped(TypingResult typing, string title)

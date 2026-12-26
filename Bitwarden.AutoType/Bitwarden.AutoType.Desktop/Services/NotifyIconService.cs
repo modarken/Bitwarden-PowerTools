@@ -151,7 +151,7 @@ public class NotifyIconService : IDisposable, INotifier
         
         // Updates menu
         _notifyIcon.ContextMenuStrip.Items.Add("Check for Updates...", null, async (s, e) => await CheckForUpdatesAsync());
-        _notifyIcon.ContextMenuStrip.Items.Add($"About ({UpdateService.CurrentVersionString})", null, (s, e) => ShowAbout());
+        _notifyIcon.ContextMenuStrip.Items.Add($"About ({UpdateService.CurrentVersion})", null, (s, e) => ShowAbout());
         
         _notifyIcon.ContextMenuStrip.Items.Add(new Forms.ToolStripSeparator());
         
@@ -253,7 +253,20 @@ public class NotifyIconService : IDisposable, INotifier
 
         var notes = new NoteService(new NoteScreen(), this, TimeProvider.System, Later);
         var restart = new AdminRestart(AdminRestart.StartWithWindows, _app.Shutdown);
-        _hotkeyNotes = new HotkeyNotes(notes, _autoTypeViewModel.Places, restart, () => _bitwardenService.Status, OpenSettings, () => mainWindow.ShowTab(MainWindow.RulesTabIndex), () => _ = _autoTypeViewModel.Refresh());
+        _hotkeyNotes = new HotkeyNotes(notes, _autoTypeViewModel.Places, restart, () => _bitwardenService.Status, Run, TimeProvider.System);
+
+        void Run(AppAction action)
+        {
+            if (action == AppAction.GetLogins)
+            {
+                _ = _autoTypeViewModel.Refresh();
+            }
+            else
+            {
+                mainWindow.ShowTab(action == AppAction.MakeRule ? MainWindow.RulesTabIndex : MainWindow.SettingsTabIndex);
+            }
+        }
+
         _autoTypeViewModel.HotkeyHandled += OnHotkeyHandled;
 
         if (Environment.GetCommandLineArgs().Contains(AdminRestart.Switch))
@@ -895,7 +908,21 @@ public class NotifyIconService : IDisposable, INotifier
     {
         try
         {
-            await _updateService.CheckDownloadAndPromptAsync(silent: false);
+            await _updateService.LookAsync();
+            if (_updateService.Status is { State: UpdateState.Available, Version: { } version }
+                && MessageBox.Show($"Version {version} is there. Load it and restart {AppName.Short}?", AppName.Full, MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            {
+                await _updateService.LoadAsync();
+                if (_updateService.TryInstall())
+                {
+                    _app.Shutdown();
+                }
+            }
+            else
+            {
+                MessageBox.Show(_updateService.Status.State == UpdateState.UpToDate ? "You have the newest version." : "Nobody could look for a new version.", AppName.Full);
+            }
+
             _lastIssueSummary = null;
             QueueTrayStateRefresh();
         }
@@ -910,7 +937,7 @@ public class NotifyIconService : IDisposable, INotifier
         var message = $"""
             Bitwarden AutoType
             
-            Version: {UpdateService.CurrentVersionString}
+            Version: {UpdateService.CurrentVersion}
             
             A keyboard auto-type utility for Bitwarden password manager.
             

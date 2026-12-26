@@ -1,3 +1,4 @@
+using System;
 using System.Text.Json.Serialization;
 using Bitwarden.AutoType.Desktop.Services;
 using Bitwarden.AutoType.Desktop.Windows;
@@ -12,4 +13,32 @@ public class AutoTypeSettings
     /// <summary>What the search after the hotkey covers. Null means all logins, as after an update.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public SearchCover? SearchCover { get; set; }
+
+    /// <summary>The window opens by itself only at the very first start.</summary>
+    public bool WasStartedOnce { get; set; }
+
+    /// <summary>The user was told that AutoType keeps running without its window.</summary>
+    public bool WasClosedOnce { get; set; }
+
+    /// <summary>
+    /// There were backups before they left. Written down, because the planned ones are turned off at the first start.
+    /// </summary>
+    public bool HadBackups { get; set; }
+
+    /// <summary>A message of Windows has said that there are no backups any more.</summary>
+    public bool WereBackupNewsTold { get; set; }
+
+    /// <summary>The user has read what happens to the backups.</summary>
+    public bool WereBackupNewsRead { get; set; }
+
+    /// <summary>When the server last answered as it should, so that a new start can still say since when it does not.</summary>
+    public DateTimeOffset? LastSuccess { get; set; }
+
+    /// <summary>Null means yes.</summary>
+    public bool? LooksForUpdates { get; set; }
+
+    public DateTimeOffset? LastLookForUpdate { get; set; }
+
+    /// <summary>The newest version that the user was told about.</summary>
+    public string? LastToldVersion { get; set; }
 }

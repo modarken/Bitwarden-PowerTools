@@ -107,7 +107,7 @@ public sealed class ServerTrustTests : IDisposable
         settings.MasterPassword = Password;
         await settings.CompleteAuthorization();
         Assert.Null(settings.Question);
-        Assert.Contains("Clear Stored Authorization", settings.AuthorizationDetailText);
+        Assert.Contains("choose Sign out on the page Account", settings.AuthorizationDetailText);
         Assert.Equal(requests, server.Requests.Count);
 
         // The right one is back.
