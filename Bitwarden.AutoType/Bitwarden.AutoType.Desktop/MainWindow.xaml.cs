@@ -1,4 +1,4 @@
-﻿using MahApps.Metro.Controls;
+using MahApps.Metro.Controls;
 using System.Windows;
 
 namespace Bitwarden.AutoType.Desktop;
@@ -6,6 +6,7 @@ namespace Bitwarden.AutoType.Desktop;
 public partial class MainWindow : MetroWindow
 {
     public const int ItemsTabIndex = 0;
+    public const int RulesTabIndex = 1;
     public const int SettingsTabIndex = 3;
 
     public MainWindow(AutoTypeViewModel viewModel)

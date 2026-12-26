@@ -1,170 +1,120 @@
 using System;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using Bitwarden.AutoType.Desktop.Windows.Native;
 
 namespace Bitwarden.AutoType.Desktop.Helpers;
 
+/// <summary>Whether a program can only be typed into with administrator rights that AutoType does not have.</summary>
+public enum ElevationNeed
+{
+    No,
+    Yes,
+
+    /// <summary>Windows did not say. The user hears about it all the same, because typing may silently do nothing.</summary>
+    Unknown,
+}
+
 public static class ElevationHelper
 {
-    /// <summary>
-    /// Checks if the current process is running with administrator privileges.
-    /// </summary>
-    public static bool IsRunningAsAdministrator()
+    public static ElevationNeed CheckProcess(uint processId)
     {
-        try
+        var process = WindowsDLLs.OpenProcess(WindowsConstants.PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+        if (process == IntPtr.Zero)
         {
-            using var identity = WindowsIdentity.GetCurrent();
-            var principal = new WindowsPrincipal(identity);
-            return principal.IsInRole(WindowsBuiltInRole.Administrator);
+            return FromLastError();
         }
-        catch
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// Checks if a target window requires elevation to automate.
-    /// Returns true if the window has higher integrity level than current process.
-    /// </summary>
-    public static bool DoesWindowRequireElevation(IntPtr windowHandle)
-    {
-        if (windowHandle == IntPtr.Zero)
-            return false;
 
         try
         {
-            // Get the process ID of the target window
-            WindowsDLLs.GetWindowThreadProcessId(windowHandle, out uint processId);
-            
-            if (processId == 0)
-                return false;
-
-            // Open the process to check its integrity level
-            IntPtr processHandle = WindowsDLLs.OpenProcess(
-                WindowsConstants.PROCESS_QUERY_LIMITED_INFORMATION, 
-                false, 
-                processId);
-
-            if (processHandle == IntPtr.Zero)
+            if (!WindowsDLLs.OpenProcessToken(process, WindowsConstants.TOKEN_QUERY, out var token))
             {
-                // If we can't open the process, it likely requires elevation
-                return true;
+                return FromLastError();
             }
 
             try
             {
-                // Get the process token
-                if (!WindowsDLLs.OpenProcessToken(processHandle, WindowsConstants.TOKEN_QUERY, out IntPtr tokenHandle))
-                {
-                    return true;
-                }
-
-                try
-                {
-                    // Get the integrity level of the target process
-                    int targetIntegrityLevel = GetProcessIntegrityLevel(tokenHandle);
-                    
-                    // Get our own integrity level
-                    using var currentIdentity = WindowsIdentity.GetCurrent();
-                    int currentIntegrityLevel = GetProcessIntegrityLevel(currentIdentity.Token);
-
-                    // If target has higher integrity level, we need elevation
-                    return targetIntegrityLevel > currentIntegrityLevel;
-                }
-                finally
-                {
-                    WindowsDLLs.CloseHandle(tokenHandle);
-                }
+                using var own = WindowsIdentity.GetCurrent();
+                return Compare(GetIntegrityLevel(token), GetIntegrityLevel(own.Token));
             }
             finally
             {
-                WindowsDLLs.CloseHandle(processHandle);
+                WindowsDLLs.CloseHandle(token);
             }
         }
-        catch
+        finally
         {
-            // If we can't determine, assume it might require elevation
-            return false;
+            WindowsDLLs.CloseHandle(process);
         }
+    }
+
+    /// <summary>Windows lets no program send keys to one with a higher level.</summary>
+    public static ElevationNeed Compare(int? target, int? own)
+    {
+        return target is null || own is null ? ElevationNeed.Unknown
+            : target > own ? ElevationNeed.Yes
+            : ElevationNeed.No;
     }
 
     /// <summary>
-    /// Restarts the application with administrator privileges.
+    /// True when this process runs as somebody else than the user who signed in to Windows. That happens when an account
+    /// without administrator rights starts it as administrator with the password of another one.
     /// </summary>
-    /// <returns>True if restart was initiated successfully.</returns>
-    public static bool RestartAsAdministrator()
+    public static bool IsAnotherUser()
     {
+        using var own = WindowsIdentity.GetCurrent();
+        return GetSessionText(WindowsConstants.WTSUserName) is { Length: > 0 } name
+            && GetSessionText(WindowsConstants.WTSDomainName) is { Length: > 0 } domain
+            && !string.Equals($@"{domain}\{name}", own.Name, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static ElevationNeed FromLastError()
+    {
+        return Marshal.GetLastPInvokeError() == WindowsConstants.ERROR_ACCESS_DENIED ? ElevationNeed.Yes : ElevationNeed.Unknown;
+    }
+
+    private static string? GetSessionText(int information)
+    {
+        if (!WindowsDLLs.WTSQuerySessionInformation(IntPtr.Zero, WindowsConstants.WTS_CURRENT_SESSION, information, out var text, out _))
+        {
+            return null;
+        }
+
         try
         {
-            var exePath = Process.GetCurrentProcess().MainModule?.FileName;
-            if (string.IsNullOrEmpty(exePath))
-                return false;
-
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = exePath,
-                UseShellExecute = true,
-                Verb = "runas" // This triggers UAC prompt
-            };
-
-            Process.Start(startInfo);
-            
-            // If we successfully started the elevated process, exit this instance
-            Environment.Exit(0);
-            return true;
+            return Marshal.PtrToStringUni(text);
         }
-        catch (Exception)
+        finally
         {
-            // User cancelled UAC or other error
-            return false;
+            WindowsDLLs.WTSFreeMemory(text);
         }
     }
 
-    private static int GetProcessIntegrityLevel(IntPtr tokenHandle)
+    /// <summary>Null when Windows does not say.</summary>
+    private static int? GetIntegrityLevel(IntPtr token)
     {
+        const WindowsConstants.TOKEN_INFORMATION_CLASS Level = WindowsConstants.TOKEN_INFORMATION_CLASS.TokenIntegrityLevel;
+        WindowsDLLs.GetTokenInformation(token, Level, IntPtr.Zero, 0, out var length);
+        if (length == 0)
+        {
+            return null;
+        }
+
+        var buffer = Marshal.AllocHGlobal(length);
         try
         {
-            // Get the integrity level from the token
-            int length = 0;
-            WindowsDLLs.GetTokenInformation(
-                tokenHandle, 
-                WindowsConstants.TOKEN_INFORMATION_CLASS.TokenIntegrityLevel, 
-                IntPtr.Zero, 
-                0, 
-                out length);
+            if (!WindowsDLLs.GetTokenInformation(token, Level, buffer, length, out _))
+            {
+                return null;
+            }
 
-            IntPtr tokenInfo = Marshal.AllocHGlobal(length);
-            try
-            {
-                if (WindowsDLLs.GetTokenInformation(
-                    tokenHandle,
-                    WindowsConstants.TOKEN_INFORMATION_CLASS.TokenIntegrityLevel,
-                    tokenInfo,
-                    length,
-                    out length))
-                {
-                    var til = Marshal.PtrToStructure<WindowsConstants.TOKEN_MANDATORY_LABEL>(tokenInfo);
-                    IntPtr pSid = til.Label.Sid;
-                    
-                    int subAuthorityCount = Marshal.ReadByte(pSid, 1);
-                    IntPtr pIntegrityLevel = new IntPtr(pSid.ToInt64() + 8 + (subAuthorityCount - 1) * 4);
-                    return Marshal.ReadInt32(pIntegrityLevel);
-                }
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(tokenInfo);
-            }
+            var sid = Marshal.PtrToStructure<WindowsConstants.TOKEN_MANDATORY_LABEL>(buffer).Label.Sid;
+            var count = Marshal.ReadByte(sid, 1);
+            return Marshal.ReadInt32(sid, 8 + ((count - 1) * 4));
         }
-        catch
+        finally
         {
-            // Return medium integrity level as default
-            return 0x2000; // SECURITY_MANDATORY_MEDIUM_RID
+            Marshal.FreeHGlobal(buffer);
         }
-
-        return 0x2000;
     }
 }

@@ -78,10 +78,10 @@ public partial class AutoTypeViewModel : IDisposable
     private readonly StateController<AutoTypeConfigurationStates> _state;
     private List<CachedAutoTypeEntry>? _regexLookup;
 
-    public event EventHandler? NoMatchDetected;
+    private readonly IWindowInspector _windows;
 
-    /// <summary>Not everything was typed. Has one sentence that says why.</summary>
-    public event EventHandler<string>? TypingStopped;
+    /// <summary>What came out of a press of the hotkey. A press that starts nothing on purpose is not told.</summary>
+    public event EventHandler<HotkeyResult>? HotkeyHandled;
 
     #region Bound
 
@@ -97,21 +97,6 @@ public partial class AutoTypeViewModel : IDisposable
     /// <summary>The state of the connection and the reason, for the view.</summary>
     [ObservableProperty]
     private SyncStatus _syncStatus;
-
-    [ObservableProperty]
-    private bool _isRunningAsAdmin;
-
-    [ObservableProperty]
-    private bool _showElevationWarning;
-
-    [ObservableProperty]
-    private string? _elevationWarningMessage;
-
-    [RelayCommand]
-    public void RestartAsAdmin()
-    {
-        ElevationHelper.RestartAsAdministrator();
-    }
 
     [ObservableProperty]
     private ObservableCollection<CipherDisplay>? _filteredCiphers;
@@ -192,9 +177,11 @@ public partial class AutoTypeViewModel : IDisposable
         AutoTypeSettings autoTypeSettings,
         Action<AutoTypeSettings> save,
         StateController<AutoTypeConfigurationStates> state,
-        AutoTyper autoTyper)
+        AutoTyper autoTyper,
+        IWindowInspector? windows = null)
     {
         _autoTyper = autoTyper;
+        _windows = windows ?? new WindowInspector();
         _logger = logger;
         _hotkeyService = hotkeyService;
         _bitwardenService = bitwardenService;
@@ -204,9 +191,6 @@ public partial class AutoTypeViewModel : IDisposable
         _syncStatus = bitwardenService.Status;
         _bitwardenService.StatusChanged += OnSyncStatusChanged;
 
-        // Check elevation status
-        IsRunningAsAdmin = ElevationHelper.IsRunningAsAdministrator();
-        
         if (_autoTypeSettings.AutoTypeOnOff is null)
         {
             IsAutoTypeEnabled = true;
@@ -382,71 +366,52 @@ public partial class AutoTypeViewModel : IDisposable
             return;
         }
 
+        var target = _autoTyper.Desktop.GetForeground();
+        var title = _autoTyper.Desktop.GetTitle(target);
+        HotkeyResult? result;
         try
         {
-            await OnHotKeyAsync();
+            result = await OnHotKeyAsync(target, title);
         }
         catch (Exception e)
         {
             _logger.LogError("Auto-type failed: {Reason}", e.GetType().Name);
-            TypingStopped?.Invoke(this, "Auto-type stopped, because something went wrong in AutoType.");
+            result = new HotkeyResult(HotkeyOutcome.Failed, target, title);
+        }
+
+        if (result is not null)
+        {
+            HotkeyHandled?.Invoke(this, result);
         }
     }
 
-    private async Task OnHotKeyAsync()
+    /// <summary>Null when nothing had to happen.</summary>
+    private async Task<HotkeyResult?> OnHotKeyAsync(TargetWindow target, string title)
     {
-        if (IsAutoTypeEnabled == false)
+        if (!IsAutoTypeEnabled || target.ProcessId == Environment.ProcessId || _windows.Describe(target) is not { } facts)
         {
-            return;
+            return null;
         }
 
-        if (_regexLookup is null)
+        if (_windows.GetElevationNeed(target) != ElevationNeed.No)
         {
-            return;
+            _logger.LogWarning("Auto-type needs administrator rights for the window in front.");
+            return new HotkeyResult(HotkeyOutcome.NeedsAdministrator, target, title);
         }
 
-        var target = _autoTyper.Desktop.GetForeground();
-        var currentProcess = WindowsAPI.GetProcess(target);
-        var currentHandle = target.Handle;
-
-        if (currentProcess != null)
+        if (_regexLookup is not { } rules)
         {
-            string windowTitle = _autoTyper.Desktop.GetTitle(target);
-            string processName = currentProcess.ProcessName;
-            string windowClassName = WindowsAPI.GetWindowClassName(currentHandle);
-
-            // Check if the target window requires elevation
-            if (!IsRunningAsAdmin && ElevationHelper.DoesWindowRequireElevation(currentHandle))
-            {
-                ShowElevationWarning = true;
-                ElevationWarningMessage = $"The window '{windowTitle}' requires administrator privileges to automate.\n\nClick 'Restart as Admin' to enable autotype for protected windows.";
-                _logger.LogWarning($"Elevation required for window: {windowTitle} (Process: {processName})");
-                return;
-            }
-            
-            // Hide warning if it was showing
-            ShowElevationWarning = false;
-
-            var matchedRegex = _regexLookup!
-                .Where(r => AutoTypeRuleMatcher.IsMatch(r, windowTitle, processName, windowClassName))
-                .ToList(); // Materialize once to avoid multiple enumerations
-
-            if (matchedRegex.Count == 1)
-            {
-                await TypeAsync(matchedRegex[0], target, windowTitle);
-            }
-            else if (matchedRegex.Count > 1)
-            {
-                if (LetUserChoose(matchedRegex) is { } chosen)
-                {
-                    await TypeAsync(chosen, target, windowTitle);
-                }
-            }
-            else
-            {
-                NoMatchDetected?.Invoke(this, EventArgs.Empty);
-            }
+            return new HotkeyResult(HotkeyOutcome.NoLogins, target, title);
         }
+
+        var matches = rules.Where(r => AutoTypeRuleMatcher.IsMatch(r, title, facts.Program, facts.Class)).ToList();
+        if (matches.Count == 0)
+        {
+            return new HotkeyResult(HotkeyOutcome.NoMatch, target, title);
+        }
+
+        var chosen = matches.Count == 1 ? matches[0] : LetUserChoose(matches);
+        return chosen is null ? null : await TypeAsync(chosen, target, title);
     }
 
     private static CachedAutoTypeEntry? LetUserChoose(List<CachedAutoTypeEntry> matches)
@@ -455,7 +420,7 @@ public partial class AutoTypeViewModel : IDisposable
         return matchSelectionWindow.ShowDialog() == true ? matchSelectionWindow.SelectedMatch : null;
     }
 
-    private async Task TypeAsync(CachedAutoTypeEntry match, TargetWindow target, string title)
+    private async Task<HotkeyResult> TypeAsync(CachedAutoTypeEntry match, TargetWindow target, string title)
     {
         var decryptionKey = _bitwardenService.GetEncryptionKey();
 
@@ -469,11 +434,12 @@ public partial class AutoTypeViewModel : IDisposable
             s => BitwardenCrypto.DecryptEntry(s, decryptionKey!, true));
 
         var result = await _autoTyper.TypeAsync(target, title, sequence);
-        if (result.Message is { } message)
+        if (result.End != TypingEnd.Typed)
         {
             _logger.LogWarning("Auto-type stopped: {Reason}", result.End);
-            TypingStopped?.Invoke(this, message);
         }
+
+        return new HotkeyResult(result.End == TypingEnd.Typed ? HotkeyOutcome.Typed : HotkeyOutcome.Stopped, target, title) { Typing = result, Login = match.Field.Name };
     }
 
     #endregion OnHotKey pressed

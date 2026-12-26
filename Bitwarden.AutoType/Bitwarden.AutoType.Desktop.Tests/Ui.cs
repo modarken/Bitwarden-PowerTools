@@ -1,0 +1,172 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Bitwarden.AutoType.Desktop.Helpers;
+
+namespace Bitwarden.AutoType.Desktop.Tests;
+
+/// <summary>
+/// One thread for everything that is drawn. It belongs to a desktop of its own that nobody sees, so that no window of a
+/// test can come up on the screen or take the keyboard. Nothing is drawn with the graphics card.
+/// </summary>
+public static class Ui
+{
+    private static readonly Lazy<Dispatcher> Thread = new(Start);
+    private static readonly TaskCompletionSource<Dispatcher> Ready = new();
+
+    /// <summary>Kept, because Windows calls it.</summary>
+    private static readonly ThreadBody Body = Work;
+    private static ThemeService? _themes;
+
+    public static void Run(Action action) => Thread.Value.Invoke(action);
+
+    public static T Run<T>(Func<T> action) => Thread.Value.Invoke(action);
+
+    /// <summary>Lets the windows do what they have put off.</summary>
+    public static void Settle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+    public static void Use(Look look) => _themes!.Use(look);
+
+    /// <summary>
+    /// Draws a view in memory, in both looks, and checks that no text reaches over its edge. The pictures are kept only
+    /// when AUTOTYPE_PICTURES names a folder.
+    /// </summary>
+    public static void Draw(string name, Func<FrameworkElement> create, double? width = null, double? height = null, double scale = 1.5)
+    {
+        Run(() =>
+        {
+            foreach (var look in new[] { Look.Light, Look.Dark })
+            {
+                Use(look);
+                var view = create();
+                var sheet = new Border { Child = view, UseLayoutRounding = true };
+                System.Windows.Documents.TextElement.SetFontFamily(sheet, new FontFamily("Segoe UI Variable Text, Segoe UI"));
+                System.Windows.Documents.TextElement.SetFontSize(sheet, 14);
+                TextOptions.SetTextFormattingMode(sheet, TextFormattingMode.Display);
+                sheet.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Brush.Text");
+                sheet.SetResourceReference(Border.BackgroundProperty, "Brush.Background");
+                var room = new Size(width ?? double.PositiveInfinity, height ?? double.PositiveInfinity);
+                using var source = new HwndSource(new HwndSourceParameters("picture") { WindowStyle = 0 }) { RootVisual = sheet };
+                for (var i = 0; i < 2; i++)
+                {
+                    sheet.Measure(room);
+                    sheet.Arrange(new Rect(0, 0, width ?? sheet.DesiredSize.Width, height ?? sheet.DesiredSize.Height));
+                    Settle();
+                }
+
+                CheckText(sheet, sheet, $"{name}, {look}");
+                if (Environment.GetEnvironmentVariable("AUTOTYPE_PICTURES") is { Length: > 0 } folder)
+                {
+                    Save(sheet, scale, Path.Combine(folder, $"{name}-{look}.png".ToLowerInvariant()));
+                }
+            }
+        });
+    }
+
+    public static IEnumerable<T> Find<T>(DependencyObject root)
+        where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T found)
+            {
+                yield return found;
+            }
+
+            foreach (var below in Find<T>(child))
+            {
+                yield return below;
+            }
+        }
+    }
+
+    public static IEnumerable<string> Texts(DependencyObject root) => Find<TextBlock>(root).Where(text => text.IsVisible).Select(text => text.Text);
+
+    private static void CheckText(FrameworkElement sheet, DependencyObject root, string name)
+    {
+        var whole = new Rect(-0.5, -0.5, sheet.ActualWidth + 1, sheet.ActualHeight + 1);
+        foreach (var text in Find<TextBlock>(root).Where(text => text.IsVisible && text.ActualWidth > 0))
+        {
+            var isScrolled = false;
+            for (DependencyObject? parent = text; parent is not null; parent = VisualTreeHelper.GetParent(parent))
+            {
+                isScrolled |= parent is ScrollViewer { ScrollableHeight: > 0 };
+            }
+
+            var bounds = text.TransformToAncestor(sheet).TransformBounds(new Rect(text.RenderSize));
+            Xunit.Assert.True(isScrolled || whole.Contains(bounds), $"“{text.Text}” reaches over the edge in {name}: {bounds}");
+            Xunit.Assert.True(isScrolled || text.TextTrimming != TextTrimming.None || text.DesiredSize.Height <= text.ActualHeight + text.Margin.Top + text.Margin.Bottom + 1, $"“{text.Text}” is cut off in {name}.");
+        }
+    }
+
+    private static void Save(FrameworkElement sheet, double scale, string file)
+    {
+        var picture = new RenderTargetBitmap((int)Math.Ceiling(sheet.ActualWidth * scale), (int)Math.Ceiling(sheet.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        picture.Render(sheet);
+        var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
+        using var stream = File.Create(file);
+        encoder.Save(stream);
+    }
+
+    /// <summary>
+    /// A thread of .NET for windows owns a hidden window from the start, and Windows then refuses another desktop. So the
+    /// thread is made by Windows and gets everything afterwards.
+    /// </summary>
+    private static Dispatcher Start()
+    {
+        if (CreateThread(IntPtr.Zero, 0, Body, IntPtr.Zero, 0, out _) == IntPtr.Zero)
+        {
+            throw new System.ComponentModel.Win32Exception();
+        }
+
+        return Ready.Task.GetAwaiter().GetResult();
+    }
+
+    private static uint Work(IntPtr nothing)
+    {
+        try
+        {
+            const uint AllRights = 0x01FF;
+            var desktop = CreateDesktop($"autotype-tests-{Environment.ProcessId}", null, IntPtr.Zero, 0, AllRights, IntPtr.Zero);
+            if (desktop == IntPtr.Zero || !SetThreadDesktop(desktop))
+            {
+                throw new System.ComponentModel.Win32Exception();
+            }
+
+            Marshal.ThrowExceptionForHR(OleInitialize(IntPtr.Zero));
+            RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+            var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            _themes = new ThemeService(application.Resources);
+            _themes.Use(Look.Light);
+            Ready.SetResult(Dispatcher.CurrentDispatcher);
+        }
+        catch (Exception e)
+        {
+            Ready.SetException(e);
+            return 1;
+        }
+
+        Dispatcher.Run();
+        return 0;
+    }
+
+    private delegate uint ThreadBody(IntPtr argument);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateThread(IntPtr security, nuint stack, ThreadBody body, IntPtr argument, uint flags, out uint id);
+
+    [DllImport("ole32.dll")]
+    private static extern int OleInitialize(IntPtr reserved);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateDesktop(string name, string? device, IntPtr mode, uint flags, uint access, IntPtr security);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetThreadDesktop(IntPtr desktop);
+}

@@ -39,11 +39,15 @@ public class HotkeyTests
         var state = new StateController<AutoTypeConfigurationStates>();
         state.SetState(AutoTypeConfigurationStates.Configured);
         using var service = new BitwardenService(NullLogger<BitwardenService>.Instance, configuration, _ => { }, state);
-        var typer = new AutoTyper(new OneWindow());
+        var desktop = new OneWindow();
+        var windows = new OneProgram();
+        var typer = new AutoTyper(desktop);
         using var hotkeys = new Hotkeys();
-        using var viewModel = new AutoTypeViewModel(NullLogger<AutoTypeViewModel>.Instance, hotkeys, service, new AutoTypeSettings { AutoTypeOnOff = true }, _ => { }, state, typer);
+        using var viewModel = new AutoTypeViewModel(NullLogger<AutoTypeViewModel>.Instance, hotkeys, service, new AutoTypeSettings { AutoTypeOnOff = true }, _ => { }, state, typer, windows);
+        var results = new List<HotkeyResult>();
+        viewModel.HotkeyHandled += (_, result) => results.Add(result);
         var runs = 0;
-        viewModel.NoMatchDetected += (_, _) => runs++;
+        viewModel.HotkeyHandled += (_, result) => runs += result.Outcome == HotkeyOutcome.NoMatch ? 1 : 0;
         for (var i = 0; i < 100 && runs == 0; i++)
         {
             await Task.Delay(50); // until the empty vault is there
@@ -60,6 +64,19 @@ public class HotkeyTests
 
         hotkeys.Press();
         Assert.Equal(2, runs);
+
+        // The desktop of this test allows no key, so typing anything would fail loudly.
+        results.Clear();
+        windows.Need = ElevationNeed.Yes;
+        hotkeys.Press();
+        windows.Need = ElevationNeed.Unknown;
+        hotkeys.Press();
+        Assert.Equal([HotkeyOutcome.NeedsAdministrator, HotkeyOutcome.NeedsAdministrator], results.Select(result => result.Outcome));
+
+        // In a window of AutoType itself nothing happens.
+        desktop.Window = new TargetWindow(1, (uint)Environment.ProcessId, 1);
+        hotkeys.Press();
+        Assert.Equal(2, results.Count);
     }
 
     private sealed class Hotkeys : HotkeyService
@@ -75,9 +92,20 @@ public class HotkeyTests
         public void Press() => ExecuteOnHotKey(new WindowsHotKey(VirtualKeys.A, RegisterHotKeyModifiers.Ctrl));
     }
 
+    private sealed class OneProgram : IWindowInspector
+    {
+        public ElevationNeed Need { get; set; }
+
+        public WindowFacts? Describe(TargetWindow window) => new("program", "class");
+
+        public ElevationNeed GetElevationNeed(TargetWindow window) => Need;
+    }
+
     private sealed class OneWindow : ITypingDesktop
     {
-        public TargetWindow GetForeground() => new(0, (uint)Environment.ProcessId, 1);
+        public TargetWindow Window { get; set; } = new(1, 0, 1);
+
+        public TargetWindow GetForeground() => Window;
 
         public string GetTitle(TargetWindow window) => "title";
 

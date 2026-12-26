@@ -10,14 +10,17 @@ using System.Windows;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.AutoType.Desktop.Views;
+using Bitwarden.AutoType.Desktop.Windows;
+using Bitwarden.AutoType.Desktop.Windows.Native;
 using Bitwarden.Core.API;
 using Bitwarden.Core.Models;
 using Svg;
 using Forms = System.Windows.Forms;
+using Icon = System.Drawing.Icon;
 
 namespace Bitwarden.AutoType.Desktop.Services;
 
-public class NotifyIconService : IDisposable
+public class NotifyIconService : IDisposable, INotifier
 {
     private readonly Forms.NotifyIcon _notifyIcon;
     private readonly App _app;
@@ -42,8 +45,8 @@ public class NotifyIconService : IDisposable
     private Forms.ToolStripMenuItem? _lastBackupMenuItem;
     private Forms.ToolStripMenuItem? _lastIssueMenuItem;
     private Forms.ToolStripMenuItem? _toggleAutoTypeMenuItem;
-    private CancellationTokenSource? _noMatchPulseCancellationTokenSource;
-    private bool _isNoMatchPulseActive;
+    private Action? _onNotificationClick;
+    private HotkeyNotes? _hotkeyNotes;
     private ServerQuestion? _announcedQuestion;
 
     public NotifyIconService(
@@ -159,8 +162,8 @@ public class NotifyIconService : IDisposable
 
         _bitwardenService.RegisterOnDatabaseUpdated(OnDatabaseUpdated);
         _autoTypeViewModel.PropertyChanged += AutoTypeViewModel_PropertyChanged;
-        _autoTypeViewModel.NoMatchDetected += AutoTypeViewModel_NoMatchDetected;
-        _autoTypeViewModel.TypingStopped += AutoTypeViewModel_TypingStopped;
+        _notifyIcon.BalloonTipClicked += (s, e) => _onNotificationClick?.Invoke();
+        ConfigureNotes(mainWindow);
         _state.StateChanged += OnConfigurationStateChanged;
         _bitwardenService.StatusChanged += OnSyncStatusChanged;
         OnSyncStatusChanged(this, _bitwardenService.Status); // the first sync may be over already
@@ -244,9 +247,26 @@ public class NotifyIconService : IDisposable
         QueueTrayStateRefresh();
     }
 
-    private void AutoTypeViewModel_TypingStopped(object? sender, string message)
+    private void ConfigureNotes(MainWindow mainWindow)
     {
-        QueueNotification("Auto-type stopped", message);
+        void Later(Action action) => mainWindow.Dispatcher.BeginInvoke(action);
+
+        var notes = new NoteService(new NoteScreen(), this, TimeProvider.System, Later);
+        var restart = new AdminRestart(AdminRestart.StartWithWindows, _app.Shutdown);
+        _hotkeyNotes = new HotkeyNotes(notes, restart, () => _bitwardenService.Status, OpenSettings, () => mainWindow.ShowTab(MainWindow.RulesTabIndex));
+        _autoTypeViewModel.HotkeyHandled += OnHotkeyHandled;
+
+        if (Environment.GetCommandLineArgs().Contains(AdminRestart.Switch))
+        {
+            var after = new AfterAdminRestart(notes, ElevationHelper.IsAnotherUser(), () => new ScreenPlace(WindowsDLLs.GetForegroundWindow()), _app.Shutdown);
+            _bitwardenService.StatusChanged += (_, status) => Later(() => after.OnStatus(status));
+            Later(() => after.OnStatus(_bitwardenService.Status));
+        }
+    }
+
+    private void OnHotkeyHandled(object? sender, HotkeyResult result)
+    {
+        Application.Current?.Dispatcher.BeginInvoke(() => _hotkeyNotes?.Show(result));
     }
 
     private void QueueNotification(string title, string message)
@@ -265,11 +285,6 @@ public class NotifyIconService : IDisposable
         _lastSyncTime = DateTimeOffset.UtcNow;
         _lastIssueSummary = null;
         QueueTrayStateRefresh();
-    }
-
-    private void AutoTypeViewModel_NoMatchDetected(object? sender, EventArgs e)
-    {
-        QueueNoMatchPulse();
     }
 
     private void ToggleAutoType()
@@ -358,55 +373,8 @@ public class NotifyIconService : IDisposable
         _lastIssueMenuItem.Text = TrayStatusFormatter.GetIssueText(issue);
         _lastIssueMenuItem.Visible = !string.IsNullOrWhiteSpace(issue);
         _toggleAutoTypeMenuItem.Text = TrayStatusFormatter.GetToggleMenuText(isAutoTypeEnabled);
-        _notifyIcon.Icon = _isNoMatchPulseActive ? _warningIcon ?? GetCurrentIcon() : GetCurrentIcon();
+        _notifyIcon.Icon = GetCurrentIcon();
         _notifyIcon.Text = TrayStatusFormatter.GetNotifyIconText(visualState);
-    }
-
-    private void QueueNoMatchPulse()
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null)
-        {
-            return;
-        }
-
-        if (dispatcher.CheckAccess())
-        {
-            _ = PulseNoMatchIconAsync();
-            return;
-        }
-
-        dispatcher.BeginInvoke(new Action(() => _ = PulseNoMatchIconAsync()));
-    }
-
-    private async Task PulseNoMatchIconAsync()
-    {
-        _noMatchPulseCancellationTokenSource?.Cancel();
-        _noMatchPulseCancellationTokenSource?.Dispose();
-
-        var cancellationTokenSource = new CancellationTokenSource();
-        _noMatchPulseCancellationTokenSource = cancellationTokenSource;
-        _isNoMatchPulseActive = true;
-        RefreshTrayState();
-
-        try
-        {
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationTokenSource.Token);
-        }
-        catch (TaskCanceledException)
-        {
-        }
-        finally
-        {
-            if (ReferenceEquals(_noMatchPulseCancellationTokenSource, cancellationTokenSource))
-            {
-                _noMatchPulseCancellationTokenSource = null;
-                _isNoMatchPulseActive = false;
-                RefreshTrayState();
-            }
-
-            cancellationTokenSource.Dispose();
-        }
     }
 
     private void HandleOperationFailure(string summary, Exception ex, bool showBalloon)
@@ -962,6 +930,12 @@ public class NotifyIconService : IDisposable
 
     #region Notifications
 
+    public void Notify(string title, string text, Action onClick)
+    {
+        ShowBalloonNotification(title, text, Forms.ToolTipIcon.None);
+        _onNotificationClick = onClick;
+    }
+
     /// <summary>
     /// Shows a Windows balloon/toast notification from the system tray icon.
     /// </summary>
@@ -971,6 +945,7 @@ public class NotifyIconService : IDisposable
     /// <param name="timeout">How long to show (in milliseconds). Default 3 seconds.</param>
     private void ShowBalloonNotification(string title, string message, Forms.ToolTipIcon icon = Forms.ToolTipIcon.Info, int timeout = 3000)
     {
+        _onNotificationClick = null;
         _notifyIcon.BalloonTipTitle = title;
         _notifyIcon.BalloonTipText = message;
         _notifyIcon.BalloonTipIcon = icon;
@@ -1017,12 +992,9 @@ public class NotifyIconService : IDisposable
         try
         {
             _autoTypeViewModel.PropertyChanged -= AutoTypeViewModel_PropertyChanged;
-            _autoTypeViewModel.NoMatchDetected -= AutoTypeViewModel_NoMatchDetected;
-            _autoTypeViewModel.TypingStopped -= AutoTypeViewModel_TypingStopped;
+            _autoTypeViewModel.HotkeyHandled -= OnHotkeyHandled;
             _state.StateChanged -= OnConfigurationStateChanged;
             _bitwardenService.StatusChanged -= OnSyncStatusChanged;
-            _noMatchPulseCancellationTokenSource?.Cancel();
-            _noMatchPulseCancellationTokenSource?.Dispose();
             _notifyIcon.Visible = false;
         }
         finally { }

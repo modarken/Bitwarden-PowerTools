@@ -37,6 +37,7 @@ public static class Program
         // Normal WPF startup
         var app = new App();
         app.InitializeComponent();
+        ThemeService.Follow(app);
         return app.Run();
     }
 
