@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Bitwarden.AutoType.Desktop.Services;
+using Bitwarden.AutoType.Desktop.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -91,7 +92,7 @@ public sealed partial class KnownLoginRow : ObservableObject
         {
             Title = login.Titles.Count > 0 ? $"^{Regex.Escape(login.Titles[0])}$" : null,
             Process = $"^{Regex.Escape(place.Program)}$",
-            Sequence = login.PressesEnter ? Login.Sequence : LoginIndex.WithoutEnter(Login.Sequence),
+            Sequence = login.PressesEnter ? Login.Sequence : SequenceParser.WithoutEnter(Login.Sequence),
         };
     }
 }

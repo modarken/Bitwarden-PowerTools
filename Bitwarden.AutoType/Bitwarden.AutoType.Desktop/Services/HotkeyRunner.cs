@@ -154,8 +154,8 @@ public sealed class HotkeyRunner(
         var login = choice.Row.Login;
 
         // The next piece of the same sign-in does not ask once more.
-        var wasAsked = _recent.Find(place) is { WasMasterPasswordAsked: true } recent && recent.LoginId == login.Id;
-        if (login.AsksForMasterPassword ? !wasAsked : choice.Row.IsNewHere)
+        var answeredAt = login.AsksForMasterPassword ? _recent.FindAnswer(place, login.Id) : null;
+        if (login.AsksForMasterPassword ? answeredAt is null : choice.Row.IsNewHere)
         {
             var answer = await proof.AskAsync(new ProofRequest(login.Name, program, title, login.AsksForMasterPassword), target);
             if (answer != Proof.Given)
@@ -173,12 +173,14 @@ public sealed class HotkeyRunner(
             {
                 return new HotkeyResult(HotkeyOutcome.NoLogins, target, title);
             }
+
+            answeredAt = login.AsksForMasterPassword ? _clock.GetTimestamp() : null;
         }
 
-        return await TypeAsync(vault, choice, press, place, target, title);
+        return await TypeAsync(vault, choice, press, place, target, title, answeredAt);
     }
 
-    private async Task<HotkeyResult> TypeAsync(HotkeyVault vault, PickerChoice choice, int press, Place? place, TargetWindow target, string title)
+    private async Task<HotkeyResult> TypeAsync(HotkeyVault vault, PickerChoice choice, int press, Place? place, TargetWindow target, string title, long? answeredAt)
     {
         var (row, piece) = choice;
         var presses = piece.Kind == PieceKind.All ? SequenceParser.ParsePresses(row.Sequence) : [[GetPart(piece)]];
@@ -198,7 +200,7 @@ public sealed class HotkeyRunner(
         }
 
         int? next = press + 1 < presses.Count ? press + 1 : null;
-        _recent.Note(place, new RecentRun(row.Login.Id, piece, row.Sequence, next, WasMasterPasswordAsked: row.Login.AsksForMasterPassword));
+        _recent.Note(place, new RecentRun(row.Login.Id, piece, row.Sequence, next, title, answeredAt));
         var isNew = Remember(vault, row, piece, next is null, place, title);
         return result with { Typing = typing, NewPlace = isNew ? place : null, LoginId = row.Login.Id };
     }

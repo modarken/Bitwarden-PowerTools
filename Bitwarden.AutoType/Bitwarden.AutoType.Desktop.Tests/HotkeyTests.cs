@@ -214,6 +214,157 @@ public class HotkeyTests
         Assert.Equal(2, proof.Requests.Count); // the run that stopped, and the first one that did not
     }
 
+    /// <summary>From the field "AutoType" in the vault to the keys. The user picks the login from the list.</summary>
+    [Theory]
+    [InlineData("{USERNAME}{ENTER}{NEXT}{PASSWORD}{ENTER}", "a")]
+    [InlineData("{USERNAME}{TAB}{PASSWORD}{ENTER}{DELAY=500}", "a\tb")]
+    [InlineData("{USERNAME}{TAB}{PASSWORD}{ ENTER }", "a\tb")]
+    [InlineData("{USERNAME}{TAB}{PASSWORD}{VK13}", "a\tb")]
+    [InlineData("{USERNAME}{TAB}{PASSWORD}{ENTER} ", "a\tb")]
+    [InlineData("{USERNAME}{ENTER}{DELAY=900}{PASSWORD}{ENTER}", "a\rb")]
+    public async Task TheFirstRunEndsWithoutEnter(string sequence, string typed)
+    {
+        using var stage = new Stage(CreateEntry("1", "Harbour", $$"""{"Name":"{{Encrypt("AutoType")}}","Value":"{{Encrypt(sequence)}}","Type":0}"""));
+        await stage.LoadAsync();
+        stage.Picker.Answer = r => new PickerChoice(r.Searched[0], Piece.All);
+        stage.Hotkeys.Press();
+        Assert.Equal(typed, stage.Desktop.Typed);
+
+        if (sequence.Contains("{NEXT}", StringComparison.Ordinal))
+        {
+            // The same window gets the next part at once, and that is the first run too.
+            stage.Hotkeys.Press();
+            Assert.Equal((1, "ab"), (stage.Picker.Requests.Count, stage.Desktop.Typed));
+
+            // The second run has every Enter.
+            stage.Clock.Advance(TimeSpan.FromMinutes(3));
+            stage.Desktop.Typed = "";
+            stage.Hotkeys.Press();
+            stage.Hotkeys.Press();
+            Assert.Equal((1, "a\rb\r"), (stage.Picker.Requests.Count, stage.Desktop.Typed));
+        }
+    }
+
+    [Fact]
+    public async Task ThePasswordDoesNotFollowIntoAnotherWindow()
+    {
+        using var stage = new Stage(CreateEntry("1", "Harbour", $$"""{"Name":"{{Encrypt("AutoType")}}","Value":"{{Encrypt("{USERNAME}{ENTER}{NEXT}{PASSWORD}{ENTER}")}}","Type":0}"""));
+        await stage.LoadAsync();
+        stage.Picker.Answer = r => new PickerChoice(r.Searched[0], Piece.All);
+        stage.Hotkeys.Press();
+        stage.Picker.Answer = _ => null;
+        stage.Desktop.Title = () => "a quite other window";
+        stage.Hotkeys.Press();
+        Assert.Equal((2, "a"), (stage.Picker.Requests.Count, stage.Desktop.Typed));
+        Assert.Equal(Piece.Password, stage.Picker.Requests[^1].Piece);
+    }
+
+    [Fact]
+    public async Task SigningOutWhileTheQuestionIsOpenTypesNothing()
+    {
+        using var stage = new Stage(CreateEntry("1", "Harbour"));
+        await stage.LoadAsync();
+        stage.Picker.Answer = r => new PickerChoice(r.Searched[0], Piece.All);
+        stage.Proof.WhileOpen = () =>
+        {
+            stage.State.SetState(AutoTypeConfigurationStates.NotConfigured);
+            Assert.True(SpinWait.SpinUntil(() => stage.ViewModel.Vault is null, TimeSpan.FromSeconds(10)));
+        };
+        stage.Hotkeys.Press();
+        Assert.Single(stage.Proof.Requests);
+        Assert.Equal(("", HotkeyOutcome.NoLogins), (stage.Desktop.Typed, Assert.Single(stage.Results).Outcome));
+        Assert.Empty(stage.ViewModel.Places.Places);
+    }
+
+    /// <summary>The two minutes count from the answer. A run in between does not make them longer.</summary>
+    [Fact]
+    public async Task TheMasterPasswordCountsForTwoMinutesFromTheAnswer()
+    {
+        using var stage = new Stage(CreateEntry("1", "Harbour", isMarked: true), CreateEntry("2", "Other"));
+        await stage.LoadAsync();
+        stage.Picker.Answer = r => new PickerChoice(r.Searched.Single(row => row.Login.Id == "1"), Piece.Password);
+        stage.Hotkeys.Press();
+        Assert.Single(stage.Proof.Requests);
+
+        stage.Clock.Advance(TimeSpan.FromSeconds(100));
+        stage.Hotkeys.Press();
+        Assert.Equal((1, "bb"), (stage.Proof.Requests.Count, stage.Desktop.Typed));
+
+        // Only 100 seconds after the last run, but 200 after the answer.
+        stage.Clock.Advance(TimeSpan.FromSeconds(100));
+        stage.Proof.Answer = Proof.Refused;
+        stage.Hotkeys.Press();
+        Assert.Equal((2, "bb"), (stage.Proof.Requests.Count, stage.Desktop.Typed));
+
+        // A new answer starts them again, and another login in between ends them.
+        stage.Proof.Answer = Proof.Given;
+        stage.Hotkeys.Press();
+        stage.Hotkeys.Press();
+        Assert.Equal((3, "bbbb"), (stage.Proof.Requests.Count, stage.Desktop.Typed));
+        var same = stage.Picker.Answer;
+        stage.Picker.Answer = r => new PickerChoice(r.Searched.Single(row => row.Login.Id == "2"), Piece.Password);
+        stage.Hotkeys.Press();
+        stage.Picker.Answer = same;
+        stage.Hotkeys.Press();
+        Assert.Equal(["Harbour", "Harbour", "Harbour", "Other", "Harbour"], stage.Proof.Requests.Select(request => request.Login));
+    }
+
+    private static string CreateEntry(string id, string name, string? field = null, bool isMarked = false)
+    {
+        return $$"""{"Id":"{{id}}","Type":1,"Name":"{{Encrypt(name)}}","Reprompt":{{(isMarked ? 1 : 0)}},"Login":{"Username":"{{Encrypt("a")}}","Password":"{{Encrypt("b")}}"},"Fields":[{{field}}]}""";
+    }
+
+    /// <summary>Everything from the vault to the keys, with a program that nobody prepared.</summary>
+    private sealed class Stage : IDisposable
+    {
+        private readonly LoopbackServer _server;
+        private readonly BitwardenService _service;
+
+        public Stage(params string[] entries)
+        {
+            _server = CreateServer($$"""{"ciphers":[{{string.Join(",", entries)}}]}""");
+            State.SetState(AutoTypeConfigurationStates.Configured);
+            _service = new BitwardenService(NullLogger<BitwardenService>.Instance, CreateConfiguration(_server, new byte[64]), _ => { }, State);
+            ViewModel = new AutoTypeViewModel(NullLogger<AutoTypeViewModel>.Instance, Hotkeys, _service, new AutoTypeSettings { AutoTypeOnOff = true }, _ => { }, State,
+                new AutoTyper(Desktop), new OneProgram { Path = @"C:\Apps\ledger.exe" }, Picker, clock: Clock, proof: Proof);
+            ViewModel.HotkeyHandled += (_, result) => Results.Add(result);
+        }
+
+        public StateController<AutoTypeConfigurationStates> State { get; } = new();
+
+        public Microsoft.Extensions.Time.Testing.FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+
+        public OneWindow Desktop { get; } = new() { Allows = true };
+
+        public OneAnswer Picker { get; } = new();
+
+        public OneProof Proof { get; } = new();
+
+        public Hotkeys Hotkeys { get; } = new();
+
+        public AutoTypeViewModel ViewModel { get; }
+
+        public List<HotkeyResult> Results { get; } = [];
+
+        public async Task LoadAsync()
+        {
+            for (var i = 0; i < 200 && ViewModel.Vault is null; i++)
+            {
+                await Task.Delay(50);
+            }
+
+            Assert.NotNull(ViewModel.Vault);
+        }
+
+        public void Dispose()
+        {
+            ViewModel.Dispose();
+            Hotkeys.Dispose();
+            _service.Dispose();
+            _server.Dispose();
+        }
+    }
+
     /// <summary>With the key of zeros that these tests sign in with.</summary>
     internal static string Encrypt(string text)
     {
@@ -396,9 +547,13 @@ public class HotkeyTests
 
         public TimeSpan Wait => TimeSpan.FromSeconds(20);
 
+        /// <summary>What happens before the user answers.</summary>
+        public Action WhileOpen { get; set; } = () => { };
+
         public Task<Proof> AskAsync(ProofRequest request, TargetWindow target)
         {
             Requests.Add(request);
+            WhileOpen();
             return Task.FromResult(Answer);
         }
 

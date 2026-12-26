@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows.Input;
 using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.AutoType.Desktop.Services;
+using Bitwarden.AutoType.Desktop.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Bitwarden.AutoType.Desktop;
@@ -451,7 +452,7 @@ public sealed partial class PickerViewModel : ObservableObject
         {
             yield return new SayPart(" No Enter.", false);
         }
-        else if (row.IsFirstTime)
+        else if (row.IsFirstTime && !SequenceParser.HasEnter(row.Sequence))
         {
             yield return new SayPart(" No Enter, because it is the first time here.", false);
         }

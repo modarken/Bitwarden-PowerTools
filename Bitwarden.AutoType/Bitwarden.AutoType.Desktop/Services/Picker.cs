@@ -60,7 +60,7 @@ public enum LoginOrigin
 }
 
 /// <param name="Sequence">What the piece "All" types.</param>
-/// <param name="IsFirstTime">The whole sequence was never typed in this program, so it has no Enter at its end.</param>
+/// <param name="IsFirstTime">The whole sequence was never typed in this program, so no press ends with Enter.</param>
 public sealed record PickerRow(LoginInfo Login, LoginOrigin Origin, string Sequence, bool IsFirstTime = false)
 {
     /// <summary>

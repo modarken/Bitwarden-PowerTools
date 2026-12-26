@@ -21,6 +21,30 @@ public class BitwardenKeystrokeSequenceTests
         Assert.Equal((byte)key, Assert.Single(Provide(sequence)).VirtualKey);
     }
 
+    /// <summary>In the first run in a program no press of the hotkey ends with Enter.</summary>
+    [Theory]
+    [InlineData("{USERNAME}{TAB}{PASSWORD}{ENTER}", "{USERNAME}{TAB}{PASSWORD}")]
+    [InlineData("{USERNAME}{ENTER}{NEXT}{PASSWORD}{ENTER}", "{USERNAME}{NEXT}{PASSWORD}")]
+    [InlineData("{PASSWORD}{ENTER}{DELAY=500}", "{PASSWORD}")]
+    [InlineData("{PASSWORD}{ ENTER }", "{PASSWORD}")]
+    [InlineData("{PASSWORD}{VK13}", "{PASSWORD}")]
+    [InlineData("{PASSWORD}{ENTER} ", "{PASSWORD}")]
+    [InlineData("{PASSWORD}{500}{enter:100} {ENTER}{SPACE}{DELAY=5}", "{PASSWORD}{500}")]
+    [InlineData("{PASSWORD}{ENTER:DOWN}{500}{ENTER:UP}", "{PASSWORD}")]
+    [InlineData("{PASSWORD}{CONTROL:DOWN}{ENTER}{CONTROL:UP}", "{PASSWORD}{CONTROL:DOWN}{CONTROL:UP}")]
+    [InlineData("{PASSWORD}\r\n", "{PASSWORD}")]
+    [InlineData("{ENTER} abc \n ", "{ENTER} abc ")]
+    [InlineData("{USERNAME}{ENTER}{DELAY=900}{PASSWORD}{ENTER}", "{USERNAME}{ENTER}{DELAY=900}{PASSWORD}")]
+    [InlineData("{PASSWORD}{ENTER}{CLEARFIELD}", "{PASSWORD}{ENTER}{CLEARFIELD}")]
+    [InlineData("{PASSWORD} {500}", "{PASSWORD} {500}")]
+    [InlineData("{ENTER}", "")]
+    [InlineData("", "")]
+    public void TheEnterAtTheEndOfAPressCanBeLeftOut(string sequence, string expected)
+    {
+        Assert.Equal(expected, SequenceParser.WithoutEnter(sequence));
+        Assert.Equal(expected.Contains("{ENTER}", StringComparison.Ordinal), SequenceParser.HasEnter(expected));
+    }
+
     [Theory]
     [InlineData("{500}", 500)]
     [InlineData("{6}", 6)]

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.Core.Models;
@@ -12,7 +11,7 @@ namespace Bitwarden.AutoType.Desktop.Services;
 /// The logins of the vault as far as the list needs them: names, user names and servers. Passwords, codes and the contents
 /// of fields stay encrypted until they are typed. Only in memory.
 /// </summary>
-public sealed partial class LoginIndex
+public sealed class LoginIndex
 {
     private const int LoginType = 1;
     private const string SequenceField = "AutoType";
@@ -163,8 +162,6 @@ public sealed partial class LoginIndex
         _ => "{TOTP}{ENTER}",
     };
 
-    public static string WithoutEnter(string sequence) => EnterAtEnd.Replace(sequence, "");
-
     private static bool IsForAutoType(string field)
     {
         return field.Equals(Constants.BitwardenCustomFieldName, StringComparison.OrdinalIgnoreCase) || field.Equals(SequenceField, StringComparison.OrdinalIgnoreCase);
@@ -184,7 +181,4 @@ public sealed partial class LoginIndex
             ? uri.Host.ToLowerInvariant()
             : null;
     }
-
-    [GeneratedRegex(@"(\{ENTER(:[^{}]*)?\})+$", RegexOptions.IgnoreCase)]
-    private static partial Regex EnterAtEnd { get; }
 }

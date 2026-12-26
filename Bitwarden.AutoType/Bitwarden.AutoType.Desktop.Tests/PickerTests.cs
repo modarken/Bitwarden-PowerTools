@@ -245,6 +245,13 @@ public class PickerTests
         Assert.Equal("Types user name then Tab then password. No Enter, because it is the first time here.", Say(model));
     }
 
+    [Fact]
+    public void AnEnterInTheMiddleIsNotDenied()
+    {
+        var model = Open(Request([], [Guess with { Sequence = "{USERNAME}{ENTER}{900}{PASSWORD}", IsFirstTime = true }]));
+        Assert.Equal("Types user name then Enter then a pause then password.", Say(model));
+    }
+
     /// <summary>A real window, on a desktop that nobody sees.</summary>
     [Fact]
     public async Task WindowThatLosesTheKeyboardTypesNothing()

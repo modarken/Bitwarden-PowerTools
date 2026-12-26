@@ -49,9 +49,9 @@ The master password is used once and is not saved.
 2. Press **Ctrl + Alt + A**. You can choose another hotkey on the page **Hotkey**.
 3. Pick a login from the list, with its number or the arrow keys and Enter. Type a few letters to search.
 
-The first time in a program, VaultHand does not press Enter at the end, so that you can look at the fields first. After that the same window gets the login at once, with Enter. You can change both for each program on the page **Logins**, and forget a program there.
+The first time in a program, VaultHand does not press Enter at the end, so that you can look at the fields first. After that the same window gets the login at once, with Enter. You can change both for each program on the page **Logins**, and forget a program there. If you wrote a sequence of your own with an Enter in the middle, that one is pressed the first time too, because the rest belongs to the next page.
 
-The list always comes in browsers, terminals and remote desktops, because there the title of a window proves nothing.
+The list always comes in browsers, terminals, remote desktops and the box "Windows Security", because there the title of a window proves nothing. Only a rule types at once there. VaultHand knows the common programs of these kinds by their name. If yours types at once, turn off **Type at once in this window** for it on the page **Logins**.
 
 ![The page Logins](.github/images/logins.png)
 
@@ -67,7 +67,7 @@ These keys work in the list, for the login that is marked:
 | Ctrl + P | The password |
 | Ctrl + T | The one-time code |
 
-**More** has the other fields of the login, and the previous password if there is one. When you typed the user name, the next press within two minutes proposes the password, and then the code.
+**More** has the other fields of the login, and the previous password if there is one. When you typed the user name, the next press within two minutes proposes the password, and then the code. This also holds when a rule typed the first page and does not fit the second. Only a rule for the second page types at once there.
 
 ### While it types
 
@@ -82,7 +82,7 @@ Windows lets no program type into one that has more rights. VaultHand then shows
 ## The two questions
 
 - **A login that is new in a program:** Windows asks for your PIN or fingerprint before the login is typed there for the first time. Without Windows Hello, VaultHand asks for the master password. A login with a rule for this window does not ask, and neither does one that names the path of the program (see below).
-- **A login with "Master password re-prompt" in Bitwarden:** VaultHand asks for the master password, also when a rule names the login. Presses that follow each other within two minutes in the same program do not ask again.
+- **A login with "Master password re-prompt" in Bitwarden:** VaultHand asks for the master password, also when a rule names the login. For two minutes after your answer, more presses for the same login in the same program do not ask again, unless you type another login there in between.
 
 They stop somebody who sits at your unlocked PC. They do not stop malicious software that already runs under your Windows account.
 
@@ -135,7 +135,7 @@ The field has the name `AutoType:Custom`. A login can have several fields with t
 | `{NAME}` `{URL}` `{NOTES}` | Name, address and notes of the login |
 | `{FIELD:pin}` or `{CUSTOM:pin}` | The field "pin" of the login |
 | `{CLEARFIELD}` | Empties the field first |
-| `{NEXT}` | Nothing. The rest follows at the next press of the hotkey |
+| `{NEXT}` | Nothing. The rest follows at the next press of the hotkey within two minutes. Without a rule, this needs the same window title; otherwise the list comes and proposes the next part |
 | `{DELAY=1000}` or `{1000}` | A pause of 1000 milliseconds. From 0 to 5 only as `{DELAY=5}` |
 | `{TAB}` `{ENTER}` `{SPACE}` `{BACK}` `{DELETE}` `{INSERT}` `{ESCAPE}` | These keys |
 | `{UP}` `{DOWN}` `{LEFT}` `{RIGHT}` `{HOME}` `{END}` `{PGUP}` `{PGDOWN}` | These keys |

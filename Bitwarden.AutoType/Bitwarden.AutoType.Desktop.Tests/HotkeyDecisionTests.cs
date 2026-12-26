@@ -80,6 +80,35 @@ public class HotkeyDecisionTests
         }
     }
 
+    /// <summary>One pick there must never make the next press type at once: the same window asks for many servers.</summary>
+    [Theory]
+    [InlineData("mstsc")]
+    [InlineData("msrdc")]
+    [InlineData("vmconnect")]
+    [InlineData("vncviewer")]
+    [InlineData("TeamViewer")]
+    [InlineData("AnyDesk")]
+    [InlineData("wfica32")]
+    [InlineData("ssh")]
+    [InlineData("javaw")]
+    [InlineData("librewolf")]
+    [InlineData("iexplore")]
+    [InlineData("CredentialUIBroker")]
+    [InlineData("credentialuibroker")]
+    public void ProgramsForManyTargetsAlwaysShowTheList(string program)
+    {
+        var picked = new RememberedLogin("1") { Titles = ["Welcome"] };
+        var situation = Plain with { Program = program, Remembered = [picked] };
+        Assert.Equal("1", Choose(situation).Known[0].Login.Id);
+        Assert.Equal("1", Choose(situation with { Remembered = [], Marks = [new(Index.Find("1")!, IsForPath: true)] }).Known[0].Login.Id);
+
+        // Also not for the next part of a sequence with {NEXT}.
+        var index = CreateIndex("{USERNAME}{NEXT}{PASSWORD}");
+        var next = new RecentRun("1", Piece.All, "{USERNAME}{NEXT}{PASSWORD}", NextPress: 1, "Welcome");
+        Assert.Equal(Piece.Password, Choose(situation with { Index = index, Recent = next }).Piece);
+        Assert.Equal(HotkeyStep.Type, HotkeyDecision.Decide(situation with { Index = index, Recent = next, Program = "someprogram" }).Step);
+    }
+
     [Fact]
     public void AnEmptyTitleNeverCountsAsTheSame()
     {
@@ -197,6 +226,64 @@ public class HotkeyDecisionTests
         Assert.Equal(HotkeyStep.Choose, HotkeyDecision.Decide(situation with { Rules = [Rule("1"), Rule("2")] }).Step);
     }
 
+    /// <summary>Without a rule, only the same window gets the next part at once.</summary>
+    [Theory]
+    [InlineData("Welcome", true, HotkeyStep.Type)]
+    [InlineData("A quite other window", true, HotkeyStep.Choose)]
+    [InlineData("", true, HotkeyStep.Choose)]
+    [InlineData("Welcome", false, HotkeyStep.Choose)]
+    public void TheNextPartOfALoginWithoutARule(string title, bool typesAtOnce, HotkeyStep expected)
+    {
+        const string Own = "{USERNAME}{ENTER}{NEXT}{PASSWORD}{ENTER}";
+        var decision = HotkeyDecision.Decide(new HotkeySituation
+        {
+            // A login with a code: the sequence says that the password is next, and not the code.
+            Index = CreateIndex(Own, "SECRET"), Title = title, Program = "someprogram",
+            Remembered = [new("1") { TypesAtOnce = typesAtOnce }], Recent = new RecentRun("1", Piece.All, "{USERNAME}{NEXT}{PASSWORD}", NextPress: 1, title.Length > 0 ? "Welcome" : ""),
+        });
+
+        Assert.Equal(expected, decision.Step);
+        if (expected == HotkeyStep.Type)
+        {
+            Assert.Equal(("{USERNAME}{NEXT}{PASSWORD}", 1), (decision.Row!.Sequence, decision.Press));
+        }
+        else
+        {
+            Assert.Equal((Piece.Password, true), (decision.Request!.Piece, decision.Request.Known[0].IsJustTyped));
+        }
+    }
+
+    [Theory]
+    [InlineData("{FIELD:pin}{ENTER}", PieceKind.Field)]
+    [InlineData("{TAB}{TOTP}", PieceKind.Code)]
+    [InlineData("{ENTER}", PieceKind.Code)] // nothing of the login, so as after any other run
+    public void TheListProposesWhatTheSequenceHasNext(string next, PieceKind expected)
+    {
+        var login = CreateIndex(null, "SECRET").Find("1")!;
+        Assert.Equal(expected, new RecentRun("1", Piece.All, "{USERNAME}{NEXT}" + next, NextPress: 1).GetNextPiece(login).Kind);
+    }
+
+    /// <summary>A rule typed page 1, and its title does not fit page 2. Another login was picked there earlier.</summary>
+    [Fact]
+    public void AnotherLoginIsNotTypedAtOnceRightAfterARun()
+    {
+        var other = new RememberedLogin("2") { Titles = ["Welcome"] };
+        var situation = Plain with { Remembered = [other], Recent = new RecentRun("1", Piece.UserName, Standard) };
+        var request = Choose(situation);
+        Assert.Equal(["1", "2"], request.Known.Select(row => row.Login.Id));
+        Assert.Equal((Piece.Password, true, First), (request.Piece, request.Known[0].IsJustTyped, request.Known[0].Sequence));
+        Assert.Equal(["2"], Choose(situation with { Recent = new RecentRun("gone", Piece.All, Standard) }).Known.Select(row => row.Login.Id));
+
+        // A mark of Bitwarden with the path neither, also when only rules are searched. A rule for page 2 does.
+        var marked = situation with { Remembered = [], Marks = [new(Index.Find("2")!, IsForPath: true)] };
+        Assert.Equal(["1", "2"], Choose(marked).Known.Select(row => row.Login.Id));
+        Assert.Equal(["2"], Choose(marked with { Cover = SearchCover.RulesOnly }).Known.Select(row => row.Login.Id));
+        Assert.Equal("2", HotkeyDecision.Decide(situation with { Remembered = [], Rules = [Rule("2")] }).Row!.Login.Id);
+
+        // After the two minutes it is typed at once again.
+        Assert.Equal("2", HotkeyDecision.Decide(situation with { Recent = null }).Row!.Login.Id);
+    }
+
     [Fact]
     public void TheLastRunCountsForTwoMinutesInTheSameProgram()
     {
@@ -307,6 +394,16 @@ public class HotkeyDecisionTests
         var decision = HotkeyDecision.Decide(situation);
         Assert.Equal(HotkeyStep.Choose, decision.Step);
         return decision.Request!;
+    }
+
+    /// <param name="sequence">For the field "AutoType" of the login 1.</param>
+    private static LoginIndex CreateIndex(string? sequence, string? code = null)
+    {
+        return LoginIndex.Create([Cipher("1", "Ledger", change: c =>
+        {
+            c.Login!.Totp = code;
+            c.Fields = [new() { Name = "AutoType", Value = sequence }, new() { Name = "pin", Value = "SECRET" }];
+        })], _ => text => text);
     }
 
     private static PickerRow Rule(string id) => new(Index.Find(id)!, LoginOrigin.Rule, Standard);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
+using Bitwarden.AutoType.Desktop.Windows;
 
 namespace Bitwarden.AutoType.Desktop.Services;
 
@@ -76,14 +77,18 @@ public sealed record HotkeySituation
 public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, PickerRequest? Request = null, int Press = 0)
 {
     /// <summary>
-    /// Programs that show many targets. Web pages and remote hosts choose the title, so the title proves nothing. The last
-    /// one is the frame that Windows puts around apps from the store: all of them share its path.
+    /// Programs that show many targets. Web pages and remote hosts choose the title, so the title proves nothing. Of the last
+    /// ones, CredentialUIBroker is the box "Windows Security" that asks for the passwords of many servers,
+    /// ApplicationFrameHost is the frame around apps from the store, and Java runs many programs from one path.
     /// </summary>
     private static readonly HashSet<string> SharedPrograms = new(StringComparer.OrdinalIgnoreCase)
     {
-        "chrome", "msedge", "firefox", "brave", "opera", "vivaldi",
+        "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "chromium", "iexplore", "librewolf", "waterfox", "floorp", "zen", "thorium", "arc", "palemoon", "seamonkey",
         "WindowsTerminal", "conhost", "cmd", "powershell", "pwsh", "putty", "kitty", "mintty", "wezterm-gui", "alacritty",
-        "ApplicationFrameHost",
+        "OpenConsole", "ssh", "plink", "ConEmu", "ConEmu64", "MobaXterm", "SecureCRT", "Xshell", "Termius", "Tabby", "Hyper", "Warp",
+        "mstsc", "msrdc", "msrdcw", "Windows365", "vmconnect", "RDCMan", "mRemoteNG", "RemoteDesktopManager", "wfica32", "CDViewer", "vmware-view", "vmware", "vmplayer", "VirtualBoxVM",
+        "vncviewer", "tvnviewer", "remote-viewer", "TeamViewer", "AnyDesk", "RustDesk", "parsecd", "nxplayer", "Radmin", "ScreenConnect.WindowsClient",
+        "CredentialUIBroker", "ApplicationFrameHost", "java", "javaw",
     };
 
     public static bool IsShared(string program) => SharedPrograms.Contains(program);
@@ -112,15 +117,26 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
         }
 
         var known = FindKnown(situation, index);
+        var mayTypeAtOnce = true;
         if (situation.Recent is { } recent)
         {
-            // The one who wrote {NEXT} into a rule asked for one part at each press. The first run in a program had no Enter.
+            // The first run in a program had no Enter.
             var last = known.Select(login => login.Row).Where(row => row.Login.Id == recent.LoginId)
-                .OrderByDescending(row => LoginIndex.WithoutEnter(row.Sequence) == LoginIndex.WithoutEnter(recent.Sequence)).FirstOrDefault();
-            if (recent.NextPress is { } press && last is not null && LoginIndex.WithoutEnter(last.Sequence) == LoginIndex.WithoutEnter(recent.Sequence)
-                && (last.Origin == LoginOrigin.Rule || !IsShared(situation.Program)))
+                .OrderByDescending(row => IsSameSequence(row.Sequence, recent.Sequence)).FirstOrDefault();
+
+            // The one who wrote {NEXT} into a rule asked for one part at each press. Without a rule nobody said that another
+            // window belongs to the same sign-in.
+            if (recent.NextPress is { } press && last is not null && IsSameSequence(last.Sequence, recent.Sequence)
+                && (last.Origin == LoginOrigin.Rule || IsSameWindow(situation, recent)))
             {
                 return new(HotkeyStep.Type, last, Press: press);
+            }
+
+            // What was typed a moment ago is not known for this window. Only a rule says for sure that another login is right.
+            if (last is null && known is not [{ Row.Origin: LoginOrigin.Rule }])
+            {
+                mayTypeAtOnce = false;
+                last = situation.Cover != SearchCover.RulesOnly && index.Find(recent.LoginId) is { } login ? CreateRow(index, login, LoginOrigin.Search, null, isFirstTime: true) : null;
             }
 
             if (last is not null)
@@ -130,7 +146,7 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
             }
         }
 
-        if (known is [{ MayTypeAtOnce: true } only])
+        if (mayTypeAtOnce && known is [{ MayTypeAtOnce: true } only])
         {
             return new(HotkeyStep.Type, only.Row);
         }
@@ -141,6 +157,19 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
         }
 
         return new(HotkeyStep.Choose, Request: CreateRequest(situation, index, [.. known.Select(login => login.Row)]));
+    }
+
+    /// <summary>The same but for the Enter. A part with nothing but Enter is missing in the first run, and then the parts cannot be counted.</summary>
+    private static bool IsSameSequence(string first, string second)
+    {
+        return SequenceParser.WithoutEnter(first) == SequenceParser.WithoutEnter(second) && SequenceParser.ParsePresses(first).Count == SequenceParser.ParsePresses(second).Count;
+    }
+
+    /// <summary>The same title as at the press before, in a program where the title says something.</summary>
+    private static bool IsSameWindow(HotkeySituation situation, RecentRun recent)
+    {
+        return !IsShared(situation.Program) && situation.Title.Length > 0 && situation.Title == recent.Title
+            && situation.Remembered.FirstOrDefault(login => login.Id == recent.LoginId)?.TypesAtOnce != false;
     }
 
     private static List<(PickerRow Row, bool MayTypeAtOnce)> FindKnown(HotkeySituation situation, LoginIndex index)
@@ -211,11 +240,11 @@ public sealed record HotkeyDecision(HotkeyStep Step, PickerRow? Row = null, Pick
 
     private static bool WasRun(RememberedLogin? login) => login is { Titles.Count: > 0 };
 
-    /// <summary>The first run in a program does not press Enter, so that the user can look at the fields before.</summary>
+    /// <summary>In the first run in a program no press ends with Enter, so that the user can look at the fields before.</summary>
     private static PickerRow CreateRow(LoginIndex index, LoginInfo login, LoginOrigin origin, RememberedLogin? remembered, bool isFirstTime)
     {
         var sequence = index.GetSequence(login);
-        return new PickerRow(login, origin, isFirstTime || remembered is { PressesEnter: false } ? LoginIndex.WithoutEnter(sequence) : sequence, isFirstTime)
+        return new PickerRow(login, origin, isFirstTime || remembered is { PressesEnter: false } ? SequenceParser.WithoutEnter(sequence) : sequence, isFirstTime)
         {
             // Without a first time and without a memory it is a mark with the path.
             IsNewHere = isFirstTime && remembered is null,

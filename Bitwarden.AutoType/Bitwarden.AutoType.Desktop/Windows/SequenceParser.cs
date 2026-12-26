@@ -72,6 +72,8 @@ public static partial class SequenceParser
 {
     private const int OldNumbers = 6;
 
+    private static readonly char[] LineBreaks = ['\r', '\n'];
+
     private static readonly Dictionary<string, LoginValue> LoginValues = new(StringComparer.OrdinalIgnoreCase)
     {
         ["NAME"] = LoginValue.Name,
@@ -128,27 +130,92 @@ public static partial class SequenceParser
         ["F12"] = VirtualKeys.F12,
     };
 
-    public static IReadOnlyList<SequencePart> Parse(string sequence)
+    public static IReadOnlyList<SequencePart> Parse(string sequence) => [.. Read(sequence).Select(read => read.Part)];
+
+    /// <summary>
+    /// Takes away the Enter that ends a press of the hotkey, with the pauses and spaces behind it. An Enter in the middle
+    /// stays, because what follows it belongs to the next page.
+    /// </summary>
+    public static string WithoutEnter(string sequence)
     {
-        var parts = new List<SequencePart>();
+        var cuts = new List<(int Start, int Length)>();
+        var blanks = new List<(int Start, int Length)>();
+        var isAtEnd = true;
+        foreach (var (part, start, length) in Read(sequence).AsEnumerable().Reverse())
+        {
+            if (part is SequencePart.NextPress)
+            {
+                isAtEnd = true;
+                blanks.Clear();
+            }
+            else if (isAtEnd && IsEnter(part))
+            {
+                Cut(start, length);
+            }
+            else if (part is SequencePart.Pause or SequencePart.Key { Keystroke.VirtualKey: (byte)VirtualKeys.Space })
+            {
+                blanks.Add((start, length));
+            }
+            else if (isAtEnd && part is SequencePart.Text { Value: var text })
+            {
+                // A line break in the text can work like Enter.
+                var end = text.TrimEnd().Length;
+                isAtEnd = end == 0;
+                var lineBreak = text.IndexOfAny(LineBreaks, end);
+                if (lineBreak >= 0)
+                {
+                    Cut(start + lineBreak, length - lineBreak);
+                }
+
+                blanks.Add((start, lineBreak >= 0 ? lineBreak : length));
+            }
+            else if (part is not SequencePart.Key { Keystroke.DirectionType: EmulatedKeystrokeTypes.Up })
+            {
+                isAtEnd = false;
+            }
+        }
+
+        foreach (var (start, length) in cuts.OrderByDescending(cut => cut.Start))
+        {
+            sequence = sequence.Remove(start, length);
+        }
+
+        return sequence;
+
+        void Cut(int start, int length)
+        {
+            cuts.AddRange(blanks);
+            cuts.Add((start, length));
+            blanks.Clear();
+        }
+    }
+
+    public static bool HasEnter(string sequence) => Parse(sequence).Any(part => IsEnter(part) || (part is SequencePart.Text { Value: var text } && text.IndexOfAny(LineBreaks) >= 0));
+
+    private static bool IsEnter(SequencePart part) => part is SequencePart.Key { Keystroke.VirtualKey: (byte)VirtualKeys.Return };
+
+    /// <summary>The parts, and where each of them stands in the text.</summary>
+    private static List<(SequencePart Part, int Start, int Length)> Read(string sequence)
+    {
+        var parts = new List<(SequencePart, int, int)>();
         var next = 0;
         foreach (Match token in TokenRegex().Matches(sequence))
         {
-            AddText(sequence[next..token.Index]);
-            parts.Add(ParseTime(token.Value[1..^1]) is { TotalMilliseconds: < OldNumbers } number
+            AddText(token.Index);
+            parts.Add((ParseTime(token.Value[1..^1]) is { TotalMilliseconds: < OldNumbers } number
                 ? new SequencePart.OldNumber(token.Value, (int)number.TotalMilliseconds)
-                : ParseToken(token.Value[1..^1]) ?? new SequencePart.Unknown(token.Value));
+                : ParseToken(token.Value[1..^1]) ?? new SequencePart.Unknown(token.Value), token.Index, token.Length));
             next = token.Index + token.Length;
         }
 
-        AddText(sequence[next..]);
+        AddText(sequence.Length);
         return parts;
 
-        void AddText(string text)
+        void AddText(int end)
         {
-            if (text.Length > 0)
+            if (end > next)
             {
-                parts.Add(new SequencePart.Text(text));
+                parts.Add((new SequencePart.Text(sequence[next..end]), next, end - next));
             }
         }
     }
