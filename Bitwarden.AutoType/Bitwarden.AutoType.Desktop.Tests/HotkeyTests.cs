@@ -213,7 +213,7 @@ public class HotkeyTests
     }
 
     /// <summary>With the key of zeros that these tests sign in with.</summary>
-    private static string Encrypt(string text)
+    internal static string Encrypt(string text)
     {
         var iv = new byte[16];
         using var aes = Aes.Create();
@@ -223,7 +223,7 @@ public class HotkeyTests
         return $"2.{Convert.ToBase64String(iv)}|{Convert.ToBase64String(data)}|{Convert.ToBase64String(mac)}";
     }
 
-    private sealed class OneAnswer : IPicker
+    internal sealed class OneAnswer : IPicker
     {
         public List<PickerRequest> Requests { get; } = [];
 
@@ -265,20 +265,20 @@ public class HotkeyTests
         Assert.StartsWith("password of a", window.Typed);
     }
 
-    private static LoopbackServer CreateServer(string vault) => new(r => new Reply(200, r.Path switch
+    internal static LoopbackServer CreateServer(string vault) => new(r => new Reply(200, r.Path switch
     {
         "/identity/connect/token" => """{"access_token":"a.b.c","expires_in":3600}""",
         "/api/accounts/revision-date" => "1767268800000",
         _ => vault,
     }));
 
-    private static BitwardenClientConfiguration CreateConfiguration(LoopbackServer server, byte[] key) => new()
+    internal static BitwardenClientConfiguration CreateConfiguration(LoopbackServer server, byte[] key) => new()
     {
         base_address = server.Address, email = "user@example.com", encryption_key = Convert.ToBase64String(key), refresh_token = "REFRESH",
         device_name = "name", device_identifier = "device",
     };
 
-    private sealed class OneProof : IUserProof
+    internal sealed class OneProof : IUserProof
     {
         public List<ProofRequest> Requests { get; } = [];
 
@@ -297,7 +297,7 @@ public class HotkeyTests
         }
     }
 
-    private sealed class Hotkeys : HotkeyService
+    internal sealed class Hotkeys : HotkeyService
     {
         public override void Enable()
         {
@@ -310,7 +310,7 @@ public class HotkeyTests
         public void Press() => ExecuteOnHotKey(new WindowsHotKey(VirtualKeys.A, RegisterHotKeyModifiers.Ctrl));
     }
 
-    private sealed class OneProgram : IWindowInspector
+    internal sealed class OneProgram : IWindowInspector
     {
         public ElevationNeed Need { get; set; }
 
@@ -321,7 +321,7 @@ public class HotkeyTests
         public ElevationNeed GetElevationNeed(TargetWindow window) => Need;
     }
 
-    private sealed class OneWindow : ITypingDesktop
+    internal sealed class OneWindow : ITypingDesktop
     {
         public TargetWindow Window { get; set; } = new(1, 0, 1);
 
