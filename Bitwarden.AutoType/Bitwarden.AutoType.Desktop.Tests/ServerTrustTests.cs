@@ -225,6 +225,96 @@ public sealed class ServerTrustTests : IDisposable
     }
 
     [Theory]
+    [InlineData(307)]
+    [InlineData(308)]
+    [InlineData(302)]
+    public async Task NoTokenOverHttpWhenTheServerPointsToHttps(int status)
+    {
+        var server = StartServer();
+        server.Answer = r => new Reply(status, "", Location: "https://127.0.0.1" + r.Path);
+        var service = CreateService(CreateConfiguration(server));
+
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+
+        Assert.All(server.Requests, r => Assert.Equal(Prelogin, r.Path));
+        Assert.Equal((SyncState.Stopped, BitwardenFailureKind.AddressNeedsHttps), (service.Status.State, service.Status.Reason!.Value));
+    }
+
+    [Fact]
+    public async Task NoTokenAfterARedirectToAnotherHost()
+    {
+        var server = StartServer();
+        server.Answer = _ => new Reply(302, "", Location: "https://portal.example.test/welcome");
+        var service = CreateService(CreateConfiguration(server));
+
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+
+        Assert.All(server.Requests, r => Assert.Equal(Prelogin, r.Path));
+        Assert.Equal((SyncState.Retrying, BitwardenFailureKind.RedirectedToAnotherAddress), (service.Status.State, service.Status.Reason!.Value));
+        Assert.Contains("(portal.example.test)", service.Status.Message);
+    }
+
+    [Theory]
+    [InlineData(Prelogin)]
+    [InlineData(Token)]
+    [InlineData("/api/sync")]
+    public async Task HttpsServerCannotSendAnythingOnToAnotherServer(string path)
+    {
+        var certificate = LoopbackServer.CreateCertificate();
+        _windows.Trusted.Add(certificate);
+        var other = StartServer(certificate);
+        var server = StartServer(certificate);
+        var usual = server.Answer;
+        server.Answer = r => r.Path.StartsWith(path) ? new Reply(307, "", Location: other.Address + r.Path) : usual(r);
+        var service = CreateService(CreateConfiguration(server));
+
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+
+        Assert.Equal(BitwardenFailureKind.RedirectedToAnotherAddress, service.Status.Reason);
+        Assert.Empty(other.Requests);
+    }
+
+    /// <summary>The proxy speaks https, the server behind it http, and the proxy moves the paths of the sign-in.</summary>
+    [Fact]
+    public async Task ServerBehindAProxySignsInAndSyncs()
+    {
+        var server = StartServer();
+        var certificate = LoopbackServer.CreateCertificate();
+        _windows.Trusted.Add(certificate);
+        using var client = new HttpClient();
+        var proxy = StartServer(certificate);
+        proxy.Answer = r => r.Path.StartsWith("/identity") ? new Reply(307, "", Location: "/moved" + r.Path) : Forward(r);
+        var configuration = CreateConfiguration(proxy);
+        var service = CreateService(configuration);
+
+        Assert.True(await service.AuthorizeWithPasswordAsync(Password, null));
+
+        Assert.Equal(SyncState.Connected, service.Status.State);
+        Assert.Equal("NEW", configuration.refresh_token);
+        Assert.Equal(proxy.Address, configuration.authorization_address);
+        Assert.Contains(server.Requests, r => r.Path == Token && r.Body.Contains("grant_type=password"));
+        Assert.Contains(server.Requests, r => r.Path.StartsWith("/api/sync") && r.Headers.ContainsKey("Authorization"));
+
+        Reply Forward(ReceivedRequest r)
+        {
+            using var message = new HttpRequestMessage(new HttpMethod(r.Method), server.Address + r.Path.Replace("/moved", ""));
+            if (r.Method == "POST")
+            {
+                message.Content = new StringContent(r.Body, Encoding.UTF8, r.Headers["Content-Type"].Split(';')[0]);
+            }
+
+            if (r.Headers.TryGetValue("Authorization", out var authorization))
+            {
+                message.Headers.TryAddWithoutValidation("Authorization", authorization);
+            }
+
+            using var answer = client.Send(message);
+            using var body = new StreamReader(answer.Content.ReadAsStream());
+            return new Reply((int)answer.StatusCode, body.ReadToEnd());
+        }
+    }
+
+    [Theory]
     [InlineData("vault.example.test")]
     [InlineData("ftp://vault.example.test")]
     [InlineData("")]

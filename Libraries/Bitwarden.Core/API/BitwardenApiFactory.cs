@@ -37,7 +37,8 @@ public static class BitwardenApiFactory
             ServerCertificateCustomValidationCallback = (request, certificate, _, errors) =>
                 server.AcceptCertificate(request.RequestUri, certificate, errors),
 
-            // .NET never follows a redirect from https to http. One from http could lead to any other server over http.
+            // .NET never follows a redirect from https to http, and AcceptCertificate stops one to another server. From
+            // http nothing would stop it.
             AllowAutoRedirect = address.Scheme == Uri.UriSchemeHttps,
         };
 

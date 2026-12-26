@@ -10,7 +10,9 @@ public static class SyncFailureText
     public static string Describe(Exception exception)
     {
         return exception is BitwardenRequestException failure
-            ? Describe(failure.Kind, failure.StatusCode)
+            ? failure.RedirectHost is { } host
+                ? $"The server points to another address ({host}), which AutoType does not follow, so save that one if your server has moved."
+                : Describe(failure.Kind, failure.StatusCode)
             : "The vault data could not be read.";
     }
 
@@ -32,6 +34,7 @@ public static class SyncFailureText
             BitwardenFailureKind.CertificateNoLongerTrusted => "Windows trusted the certificate of your server before, but not the one that it shows now, so AutoType sends nothing and tries again.",
             BitwardenFailureKind.ServerUnavailable => "The server has a problem at the moment.",
             BitwardenFailureKind.TooManyRequests => "The server asked AutoType to wait before it tries again.",
+            BitwardenFailureKind.RedirectedToAnotherAddress => "The server points to another address, which AutoType does not follow.",
             BitwardenFailureKind.PasswordRejected => "The email address or master password is not correct.",
             BitwardenFailureKind.ApiKeyRejected => "The server did not accept the API key, so authorize this device again.",
             BitwardenFailureKind.SavedSignInRejected => "The saved sign-in is no longer valid, so authorize this device again.",
@@ -44,6 +47,7 @@ public static class SyncFailureText
             BitwardenFailureKind.KeyDerivationTooWeak => "The server asks for a protection of your master password that is too weak, so AutoType sent nothing made from it.",
             BitwardenFailureKind.KeyDerivationWeakened => "The server asks for a weaker protection of your master password than before, so AutoType stopped until you answer the question in Settings.",
             BitwardenFailureKind.AddressNotValid => "The server address is not complete, because it has to start with https://.",
+            BitwardenFailureKind.AddressNeedsHttps => "The server wants an encrypted connection, so change the address to https:// in Settings.",
             BitwardenFailureKind.HttpNotConfirmed => "The server address uses http, which is not encrypted, so AutoType sends nothing until you answer the question in Settings.",
             BitwardenFailureKind.SignInForAnotherServer => "The saved sign-in belongs to another server address, so authorize this device again.",
             _ when statusCode is { } code => $"The server gave an answer that AutoType does not understand (HTTP {(int)code}).",

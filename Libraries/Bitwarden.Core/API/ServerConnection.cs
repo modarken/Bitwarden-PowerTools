@@ -111,7 +111,13 @@ public sealed record ServerConnection(
             return false;
         }
 
+        // A redirect may stay on the server. Another one would get what was meant for this one.
         var server = GetServer(requestUri);
+        if (server != Server)
+        {
+            throw new RedirectedToAnotherServerException(requestUri.IdnHost);
+        }
+
         if (Windows.Trusts(server, certificate, errors)
             || new TrustedCertificate(server, certificate.GetCertHashString(HashAlgorithmName.SHA256)) == TrustedCertificate)
         {
@@ -130,6 +136,12 @@ public sealed record ServerConnection(
     }
 
     private static string GetServer(Uri uri) => $"{uri.IdnHost.ToLowerInvariant()}:{uri.Port}";
+}
+
+/// <summary>Ends the handshake with a server that nobody entered.</summary>
+internal sealed class RedirectedToAnotherServerException(string host) : Exception("The server points to another one.")
+{
+    public string Host { get; } = host;
 }
 
 /// <summary>Carries the certificate out of the handshake, or null when the user is not asked about it.</summary>

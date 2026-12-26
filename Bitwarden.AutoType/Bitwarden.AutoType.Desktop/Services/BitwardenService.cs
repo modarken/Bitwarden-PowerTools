@@ -440,9 +440,10 @@ public class BitwardenService : WPFBackgroundService
         {
             preLogin = await GetPreLoginAsync(signIn.Server, signIn.Email).ConfigureAwait(false);
         }
-        catch (BitwardenRequestException e) when (e.StatusCode is not null)
+        catch (BitwardenRequestException e) when ((int?)e.StatusCode >= 400)
         {
-            // This check is an extra. When the server answers it with an error, the sign-in itself decides.
+            // This check is an extra. When the server answers it with an error, the sign-in itself decides. A redirect
+            // is no such answer: the sign-in would go to an address that is not the right one.
             return;
         }
 
