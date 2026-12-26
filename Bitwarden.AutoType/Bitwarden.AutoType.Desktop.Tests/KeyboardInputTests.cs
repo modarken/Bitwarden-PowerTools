@@ -67,6 +67,13 @@ public class KeyboardInputTests
         Assert.Null(desktop.FindKey("Ⅷ", window, false));
     }
 
+    [Fact]
+    public void KeyOfAnUnknownLayoutIsOnlyAGuess()
+    {
+        // Windows names no layout for old console windows. Plain text then goes as Unicode, a shortcut takes the guess.
+        Assert.Equal(new CharacterKey(0x41, false, GivesCharacter: false), new WindowsKeyboardLayout(0).FindCharacterKey("a", false));
+    }
+
     [Theory]
     [InlineData("a", false, 0x41, false, true)]
     [InlineData("A", false, 0x41, true, true)]
