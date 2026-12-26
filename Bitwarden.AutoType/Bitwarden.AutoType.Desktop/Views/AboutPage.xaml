@@ -33,7 +33,7 @@
             <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                 <views:AppMark Size="56" Margin="0,0,16,0" />
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{x:Static local:AppName.Full}" Style="{StaticResource Text.Strong}" FontSize="16" />
+                    <TextBlock Text="{x:Static local:AppName.Visible}" Style="{StaticResource Text.Strong}" FontSize="16" />
                     <TextBlock Text="{x:Static local:AboutViewModel.Version}" Style="{StaticResource Text.Soft}" />
                 </StackPanel>
             </StackPanel>
@@ -97,7 +97,7 @@
                     </Border>
                 </StackPanel>
             </Border>
-            <TextBlock Text="This program is not made by Bitwarden, Inc. and is not connected with it. MIT license." Style="{StaticResource Text.Small}" Margin="0,12,0,0" />
+            <TextBlock Text="{x:Static views:AboutPage.Origin}" Style="{StaticResource Text.Small}" Margin="0,12,0,0" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

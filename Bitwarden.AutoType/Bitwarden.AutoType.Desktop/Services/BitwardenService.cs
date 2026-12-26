@@ -919,13 +919,13 @@ public class BitwardenService : WPFBackgroundService
         }
         catch (IOException)
         {
-            return $"The sign-in was not cleared, because Windows does not let {AppName.Short} write its settings. It would be back after the next start. Try again in a moment.";
+            return $"The sign-in was not cleared, because Windows does not let {AppName.Visible} write its settings. It would be back after the next start. Try again in a moment.";
         }
 
         var isDeleted = _settingsFile?.DeleteUnreadableFiles() != false;
         if (_settingsFile?.HasOldVersion == true)
         {
-            return $"The sign-in was not cleared from every file, because another program uses one of them. {AppName.Short} does not use it any more and clears it at the next start. Or try again in a moment.";
+            return $"The sign-in was not cleared from every file, because another program uses one of them. {AppName.Visible} does not use it any more and clears it at the next start. Or try again in a moment.";
         }
 
         return isDeleted

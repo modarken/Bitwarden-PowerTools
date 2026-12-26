@@ -49,7 +49,7 @@ public class NoteTests
     public void AdministratorNoteComesOnEveryPressAndStays()
     {
         Press();
-        Assert.Equal("“Server Console” needs administrator rights, and AutoType does not have them. After the restart, press the hotkey again.", _screen.Open!.Text);
+        Assert.Equal("“Server Console” needs administrator rights, and VaultHand does not have them. After the restart, press the hotkey again.", _screen.Open!.Text);
         Assert.Equal(Window.Handle, _screen.Place.Window);
         Assert.Equal(["Restart as administrator", "Close"], _screen.Open.Buttons.Select(button => button.Text));
 
@@ -93,7 +93,7 @@ public class NoteTests
         _screen.Answer(_screen.Open!.Buttons[0]);
         await _screen.WaitForAsync(2);
 
-        Assert.Equal("AutoType keeps running as before", _screen.Open!.Title);
+        Assert.Equal("VaultHand keeps running as before", _screen.Open!.Title);
         Assert.Contains("you did not allow them", _screen.Open.Text);
         Assert.Equal(0, _exits);
 
@@ -118,7 +118,7 @@ public class NoteTests
         _screen.Answer(_screen.Open!.Buttons[0]);
         await _screen.WaitForAsync(2);
 
-        Assert.Contains("Windows did not give them to AutoType", _screen.Open!.Text);
+        Assert.Contains("Windows did not give them to VaultHand", _screen.Open!.Text);
         Assert.Equal(0, _exits);
     }
 
@@ -150,7 +150,7 @@ public class NoteTests
         Assert.Null(_screen.Open);
 
         after.OnStatus(new SyncStatus(SyncState.Connected));
-        Assert.Equal("AutoType runs as administrator", _screen.Open!.Title);
+        Assert.Equal("VaultHand runs as administrator", _screen.Open!.Title);
         Assert.Contains("types nothing by itself", _screen.Open.Text);
 
         after.OnStatus(new SyncStatus(SyncState.Connected));
@@ -187,7 +187,7 @@ public class NoteTests
         _clock.Advance(NoteService.LookAfter);
 
         var (title, text, click) = Assert.Single(_notifier.Messages);
-        Assert.Equal(("Nothing was typed", "“Server Console” needs administrator rights. Click here to restart AutoType as administrator."), (title, text));
+        Assert.Equal(("Nothing was typed", "“Server Console” needs administrator rights. Click here to restart VaultHand as administrator."), (title, text));
 
         click();
         Assert.True(_screen.Place.IsAtClock);

@@ -1,14 +1,11 @@
 namespace Bitwarden.AutoType.Desktop;
 
 /// <summary>
-/// The name that people see. Folders, files, the stored sign-in, the package of the updater, the entry that starts with
-/// Windows and the check for a second copy have names of their own, which stay the same for good.
+/// The name that people see. Folders, files, the stored sign-in, the package of the updater and the check for a second
+/// copy keep the name of the versions up to 1.4.1 for good, because updates and settings are found by it. So do the
+/// fields in the vault.
 /// </summary>
 public static class AppName
 {
-    /// <summary>Within a sentence.</summary>
-    public const string Short = "AutoType";
-
-    /// <summary>For titles.</summary>
-    public const string Full = $"Bitwarden {Short}";
+    public const string Visible = "VaultHand";
 }

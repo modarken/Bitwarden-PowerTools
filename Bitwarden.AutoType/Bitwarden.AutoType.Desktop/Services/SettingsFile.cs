@@ -104,11 +104,11 @@ public sealed class SettingsFile<T>(string path, string contents, string? partPr
                 if (file.State is State.Damaged or State.Partial)
                 {
                     KeepUnreadable(file.File);
-                    Problem = $"The file with your {contents} could not be read. {AppName.Short} uses the last copy of it.";
+                    Problem = $"The file with your {contents} could not be read. {AppName.Visible} uses the last copy of it.";
                 }
                 else if (file.State == State.Missing)
                 {
-                    Problem = $"The file with your {contents} was missing. {AppName.Short} uses the last copy of it.";
+                    Problem = $"The file with your {contents} was missing. {AppName.Visible} uses the last copy of it.";
                 }
 
                 _settings = best.Settings!;
@@ -125,7 +125,7 @@ public sealed class SettingsFile<T>(string path, string contents, string? partPr
                 var kept = versions.Where(version => version.State != State.Missing).Select(version => KeepUnreadable(version.File)).ToArray();
                 Problem = part is not null && partProblem is not null
                     ? partProblem
-                    : $"The file with your {contents} could not be read. {AppName.Short} starts without it and keeps the file as {Path.GetFileName(kept[0])}.";
+                    : $"The file with your {contents} could not be read. {AppName.Visible} starts without it and keeps the file as {Path.GetFileName(kept[0])}.";
             }
 
             _settings = part?.Settings ?? new T();

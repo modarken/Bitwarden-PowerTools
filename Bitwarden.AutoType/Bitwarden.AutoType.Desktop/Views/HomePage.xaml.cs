@@ -11,9 +11,9 @@ public partial class HomePage : UserControl
 {
     public HomePage() => InitializeComponent();
 
-    public static string KeepsRunning { get; } = $"You can close this window. {AppName.Short} keeps running, and you find it at the clock.";
+    public static string KeepsRunning { get; } = $"You can close this window. {AppName.Visible} keeps running, and you find it at the clock.";
 
-    public static string NoBackups { get; } = $"{AppName.Short} makes no backups any more";
+    public static string NoBackups { get; } = $"{AppName.Visible} makes no backups any more";
 
     public static string GetOldVersion { get; } = $"Get version {Constants.LastVersionWithBackups}";
 }
@@ -25,7 +25,7 @@ public sealed class BackupTextConverter : IValueConverter
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        return $"Your files stay in {value}. {AppName.Short} deletes none of them, now or later. Version {Constants.LastVersionWithBackups} is the last one that can open them.";
+        return $"Your files stay in {value}. {AppName.Visible} deletes none of them, now or later. Version {Constants.LastVersionWithBackups} is the last one that can open them.";
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();

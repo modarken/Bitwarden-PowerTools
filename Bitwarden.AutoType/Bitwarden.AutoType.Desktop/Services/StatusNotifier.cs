@@ -95,7 +95,7 @@ public sealed class StatusNotifier : IDisposable
             if (!IsPassing(over.Condition))
             {
                 var text = over.Condition == AppCondition.HotkeyTaken ? $"The hotkey {situation.Hotkey} is free again." : "Your logins are up to date.";
-                _notifier.Notify($"{AppName.Short} works again", text, () => { });
+                _notifier.Notify($"{AppName.Visible} works again", text, () => { });
             }
         }
     }

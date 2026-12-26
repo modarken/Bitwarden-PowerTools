@@ -17,7 +17,10 @@ public static class Program
     public static int Main(string[] args)
     {
         // Has to come before everything else. During an installation or an update it may end the program here.
-        VelopackApp.Build().Run();
+        VelopackApp.Build()
+            .OnAfterInstallFastCallback(_ => StartEntry.KeepChoice())
+            .OnAfterUpdateFastCallback(_ => StartEntry.KeepChoice())
+            .Run();
 
         if (!TestCopy.TryApply(args))
         {

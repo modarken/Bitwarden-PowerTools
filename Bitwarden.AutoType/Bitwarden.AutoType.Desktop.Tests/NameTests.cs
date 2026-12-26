@@ -8,7 +8,7 @@ namespace Bitwarden.AutoType.Desktop.Tests;
 public sealed partial class NameTests
 {
     /// <summary>These are no texts for people: another program or an older version looks for exactly this.</summary>
-    private static readonly string[] Fixed = ["AppName.cs", "\"AutoType\" in LoginIndex.cs"];
+    private static readonly string[] Fixed = ["AppName.cs", "\"AutoType\" in LoginIndex.cs"]; // the last one is a field in the vault
 
     [Fact]
     public void NoTextSpellsTheNameOut()
@@ -24,9 +24,29 @@ public sealed partial class NameTests
         Assert.Empty(found);
     }
 
+    /// <summary>Windows reads it from the file, for example when it asks for administrator rights.</summary>
+    [Fact]
+    public void FileHasTheSameName()
+    {
+        var file = System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(AppName).Assembly.Location);
+        Assert.Equal(AppName.Visible, file.FileDescription);
+    }
+
+    /// <summary>It gives the name to the start menu, the list of installed apps and the entry that starts with Windows.</summary>
+    [Fact]
+    public void InstallerHasTheSameName()
+    {
+        var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(GetThisFile())!, "..", ".."));
+        foreach (var script in new[] { "scripts/Build-Release.ps1" })
+        {
+            Assert.Contains($"\"--packTitle\", \"{AppName.Visible}\"", File.ReadAllText(Path.Combine(root, script)));
+        }
+    }
+
     [Theory]
+    [InlineData("var a = \"VaultHand types\"; // VaultHand", 1)]
     [InlineData("var a = \"AutoType types\"; // AutoType", 1)]
-    [InlineData("var a = $\"Exit {AppName.Short} {parts.AutoType.Places}\"; /* \"AutoType\" */", 0)]
+    [InlineData("var a = $\"Exit {AppName.Visible} {parts.AutoType.Places}\"; /* \"AutoType\" */", 0)]
     [InlineData("var a = \"https://example.com\"; var b = \"\"\"\nBitwarden AutoType\n\"\"\";", 1)]
     [InlineData("const string Field = \"AutoType:Custom\"; const string Folder = \"Bitwarden.AutoType\"; Run(AutoType);", 0)]
     [InlineData("var a = $\"\"\"{x} \"AutoType\" \"\"\";", 1)]
@@ -45,8 +65,8 @@ public sealed partial class NameTests
 
     private static IEnumerable<string> FindStrings(string code) => CodeParts().Matches(code).Where(match => match.Groups["text"].Success).Select(match => match.Value.TrimStart('$', '@'));
 
-    /// <summary>As a word of its own, not as a part of the name of a file, a field or a type.</summary>
-    [GeneratedRegex(@"(?<![\w.:/])AutoType(?![\w:/]|\.\w)")]
+    /// <summary>The name, or the one of the versions before, as a word of its own and not as a part of the name of a file, a field or a type.</summary>
+    [GeneratedRegex(@"(?<![\w.:/])(VaultHand|AutoType)(?![\w:/]|\.\w)")]
     private static partial Regex Name();
 
     /// <summary>Comments are matched too, so that a quote in one does not start a text.</summary>

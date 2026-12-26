@@ -124,7 +124,7 @@ public sealed partial class LoginsViewModel : PageViewModel
     [
         new(SearchCover.AllLogins, "All logins", "New programs work at once. Suggested."),
         new(SearchCover.Favourites, "Favourites only", "Only logins you marked as a favourite in Bitwarden."),
-        new(SearchCover.RulesOnly, "Rules only", $"No search. {AppName.Short} types only where a rule fits, as before."),
+        new(SearchCover.RulesOnly, "Rules only", $"No search. {AppName.Visible} types only where a rule fits, as before."),
     ];
 
     public CoverChoice Cover
@@ -181,7 +181,7 @@ public sealed partial class LoginsViewModel : PageViewModel
         : "To change a login, open it in your vault.";
 
     public string? ForgottenText => _forgotten is var (place, _, name)
-        ? $"{AppName.Short} has forgotten “{name}” for {place.Program}. The next press there asks again." : null;
+        ? $"{AppName.Visible} has forgotten “{name}” for {place.Program}. The next press there asks again." : null;
 
     [RelayCommand]
     private void Undo()

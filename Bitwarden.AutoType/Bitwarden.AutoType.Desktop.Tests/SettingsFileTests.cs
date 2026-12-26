@@ -54,7 +54,7 @@ public sealed class SettingsFileTests : IDisposable
         var file = Create();
         Assert.Equal("REFRESH", file.Load().refresh_token);
 
-        Assert.Equal("The file with your sign-in could not be read. AutoType uses the last copy of it.", file.Problem);
+        Assert.Equal("The file with your sign-in could not be read. VaultHand uses the last copy of it.", file.Problem);
         Assert.Equal(text, File.ReadAllText(Assert.Single(Directory.GetFiles(_folder, "*.unreadable-*"))));
         Assert.Equal("REFRESH", Create().Load().refresh_token);
     }
@@ -69,7 +69,7 @@ public sealed class SettingsFileTests : IDisposable
         var file = Create();
         Assert.False(file.Load().Validate());
 
-        Assert.StartsWith("The file with your sign-in could not be read. AutoType starts without it and keeps the file as client.settings.json.unreadable-", file.Problem);
+        Assert.StartsWith("The file with your sign-in could not be read. VaultHand starts without it and keeps the file as client.settings.json.unreadable-", file.Problem);
         Assert.Equal(2, Directory.GetFiles(_folder, "*.unreadable-*").Length);
         file = Create();
         Assert.False(file.Load().Validate());
@@ -206,7 +206,7 @@ public sealed class SettingsFileTests : IDisposable
         var file = Create();
 
         Assert.Equal("REFRESH", file.Load().refresh_token);
-        Assert.Equal("The file with your sign-in was missing. AutoType uses the last copy of it.", file.Problem);
+        Assert.Equal("The file with your sign-in was missing. VaultHand uses the last copy of it.", file.Problem);
         File.Delete(_path + ".bak");
         Assert.Equal("REFRESH", Create().Load().refresh_token);
     }
@@ -540,7 +540,7 @@ public sealed class SettingsFileTests : IDisposable
             settings.ClearStoredAuthorization();
         }
 
-        Assert.Contains("The sign-in was not cleared, because Windows does not let AutoType write its settings", settings.AuthorizationDetailText);
+        Assert.Contains("The sign-in was not cleared, because Windows does not let VaultHand write its settings", settings.AuthorizationDetailText);
         Assert.True(settings.CanClearStoredAuthorization);
     }
 }

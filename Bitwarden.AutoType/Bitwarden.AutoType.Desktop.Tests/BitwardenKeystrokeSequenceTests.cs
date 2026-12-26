@@ -109,7 +109,7 @@ public class BitwardenKeystrokeSequenceTests
     {
         var failure = Assert.Throws<SequenceException>(() => Provide($"a{token}b", Login));
 
-        Assert.Equal($"the rule has {token}, which AutoType does not know", failure.Message);
+        Assert.Equal($"the rule has {token}, which VaultHand does not know", failure.Message);
         Assert.False(AutoTypeAuthoringValidator.ValidateSequence(token).IsValid);
     }
 

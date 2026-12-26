@@ -206,14 +206,14 @@ public sealed partial class AccountViewModel : PageViewModel
     [RelayCommand]
     private void AskSignOut()
     {
-        _ask(new ConfirmQuestion("Sign out?", $"{AppName.Short} forgets the sign-in and the vault key on this PC. It also deletes files with an old sign-in that it could not read. Your vault on the server stays as it is. To type again you have to sign in.", "Sign out", SignOut));
+        _ask(new ConfirmQuestion("Sign out?", $"{AppName.Visible} forgets the sign-in and the vault key on this PC. It also deletes files with an old sign-in that it could not read. Your vault on the server stays as it is. To type again you have to sign in.", "Sign out", SignOut));
     }
 
     [RelayCommand]
     private void AskForgetCertificate()
     {
         _ask(new ConfirmQuestion("Forget the certificate and sign out?",
-            $"Do this only when you gave your server a certificate of your own. {AppName.Short} also forgets the sign-in and the vault key on this PC. When you sign in again, it shows you the new certificate and asks.", "Forget and sign out", SignOut));
+            $"Do this only when you gave your server a certificate of your own. {AppName.Visible} also forgets the sign-in and the vault key on this PC. When you sign in again, it shows you the new certificate and asks.", "Forget and sign out", SignOut));
     }
 
     [RelayCommand]

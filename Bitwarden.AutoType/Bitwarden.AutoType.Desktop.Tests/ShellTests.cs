@@ -288,7 +288,7 @@ public sealed class ShellTests
         logins.Rows.First(row => row.Login.Name == "Harbour VPN").ForgetCommand.Execute(null);
         Assert.Empty(_places.Find(place));
         Assert.DoesNotContain(logins.Rows, row => row.Login.Name == "Harbour VPN");
-        Assert.Equal("AutoType has forgotten “Harbour VPN” for harbourvpn. The next press there asks again.", logins.ForgottenText);
+        Assert.Equal("VaultHand has forgotten “Harbour VPN” for harbourvpn. The next press there asks again.", logins.ForgottenText);
 
         logins.UndoCommand.Execute(null);
         Assert.Equal("Harbour VPN", Assert.Single(_places.Find(place)).Titles[0]);

@@ -43,7 +43,7 @@ public sealed class TestCopyTests : IDisposable
         using var program = Start(_folder);
         try
         {
-            await WaitFor(() => FindWindows(program).Contains(AppName.Full), program);
+            await WaitFor(() => FindWindows(program).Contains(AppName.Visible), program);
             Assert.True(File.Exists(Path.Combine(_folder, "client.settings.json")));
             await WaitFor(() => File.ReadAllText(Path.Combine(_folder, "autotype.settings.json")).Contains("\"WasStartedOnce\": true"), program);
         }
@@ -68,7 +68,7 @@ public sealed class TestCopyTests : IDisposable
             using var second = Start(_folder);
             await second.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
             Assert.Equal(0, second.ExitCode);
-            await WaitFor(() => FindWindows(program).Contains(AppName.Full), program);
+            await WaitFor(() => FindWindows(program).Contains(AppName.Visible), program);
         }
         finally
         {
@@ -85,7 +85,7 @@ public sealed class TestCopyTests : IDisposable
         using var program = Start(_folder);
         try
         {
-            await WaitFor(() => FindWindows(program).Contains($"{AppName.Short} could not start"), program);
+            await WaitFor(() => FindWindows(program).Contains($"{AppName.Visible} could not start"), program);
         }
         finally
         {

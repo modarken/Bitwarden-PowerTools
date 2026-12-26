@@ -176,14 +176,14 @@ public sealed class AppStatusTests : IDisposable
 
         Tell(Good);
         Tell(Good);
-        Assert.Equal(["Please sign in again", "Still not signed in", "AutoType works again"], _notifier.Messages.Select(message => message.Title));
+        Assert.Equal(["Please sign in again", "Still not signed in", "VaultHand works again"], _notifier.Messages.Select(message => message.Title));
     }
 
     [Fact]
     public void ANewStartSaysItAgain()
     {
         Tell(Stopped(BitwardenFailureKind.UnsupportedEncryption, logins: null));
-        Assert.Equal("AutoType needs an update", Assert.Single(_notifier.Messages).Title);
+        Assert.Equal("VaultHand needs an update", Assert.Single(_notifier.Messages).Title);
         Assert.Contains("Nothing can be typed.", _notifier.Messages[0].Text);
     }
 
@@ -225,7 +225,7 @@ public sealed class AppStatusTests : IDisposable
         Tell(Good with { Sync = new SyncStatus(SyncState.NotConfigured), Logins = null });
         Tell(Good with { IsOn = false });
 
-        Assert.Equal(["AutoType needs your answer", "The hotkey is taken", "AutoType works again"], _notifier.Messages.Select(message => message.Title));
+        Assert.Equal(["VaultHand needs your answer", "The hotkey is taken", "VaultHand works again"], _notifier.Messages.Select(message => message.Title));
     }
 
     [Fact]

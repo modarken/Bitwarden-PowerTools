@@ -74,7 +74,7 @@ public class UserProofTests
         _calls.Request = _ => Task.FromResult(answer);
         Assert.Equal(expected, await _proof.AskAsync(New, default));
         Assert.Empty(_screen.Questions);
-        Assert.Equal("AutoType wants to type “Harbour VPN” into the program harbourvpn for the first time.", _calls.Message);
+        Assert.Equal("VaultHand wants to type “Harbour VPN” into the program harbourvpn for the first time.", _calls.Message);
         Assert.Equal(Screen.Owner, _calls.Owner);
     }
 

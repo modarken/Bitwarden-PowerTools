@@ -115,7 +115,7 @@ public sealed class AppControllerTests : IDisposable
         Assert.Empty(_view.Opened);
         Assert.Empty(_view.Messages);
         Assert.Equal((TrayMark.None, 1), (_view.Mark, controller.State.Situation.Logins));
-        Assert.StartsWith($"{AppName.Short}: ", _view.Text);
+        Assert.StartsWith($"{AppName.Visible}: ", _view.Text);
         Assert.NotNull(_settings.LastSuccess);
 
         // Nothing is wrong, so the click shows what was open last.
@@ -183,7 +183,7 @@ public sealed class AppControllerTests : IDisposable
         await WaitUntil(() => controller.State.Status.Condition == AppCondition.Ready);
 
         _view.AskMenu();
-        Assert.Equal($"Open {AppName.Short}|Turn auto-type off|Get logins now|Exit", string.Join('|', _view.Menu!.Items.Select(item => item.Text)));
+        Assert.Equal($"Open {AppName.Visible}|Turn auto-type off|Get logins now|Exit", string.Join('|', _view.Menu!.Items.Select(item => item.Text)));
         _view.Menu.Items[1].Command.Execute(null);
         await WaitUntil(() => _view.Mark == TrayMark.Off);
         Assert.False(_settings.AutoTypeOnOff);
@@ -206,7 +206,7 @@ public sealed class AppControllerTests : IDisposable
     {
         Create(token: null, out _);
         _view.CloseByUser();
-        Assert.Equal(($"{AppName.Short} keeps running", true), (_notes.Open!.Title, _notes.Place.IsAtClock));
+        Assert.Equal(($"{AppName.Visible} keeps running", true), (_notes.Open!.Title, _notes.Place.IsAtClock));
         Assert.True(_settings.WasClosedOnce);
 
         _notes.Answer(_notes.Open.Buttons[1]);
@@ -230,7 +230,7 @@ public sealed class AppControllerTests : IDisposable
         var controller = Create(token: null, out _);
         controller.Start();
         var message = Assert.Single(_view.Messages);
-        Assert.Equal($"{AppName.Short} makes no backups any more", message.Title);
+        Assert.Equal($"{AppName.Visible} makes no backups any more", message.Title);
         Assert.Empty(_view.Opened);
         message.OnClick();
         Assert.Equal([PageKind.Home], _view.Opened);

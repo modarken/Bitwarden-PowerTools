@@ -67,10 +67,10 @@ public sealed class UserProof(IWindowsConsent windows, IProofScreen screen, Func
 
     public async Task<Proof> AskAsync(ProofRequest request, TargetWindow target)
     {
-        var goal = $"{AppName.Short} types “{request.Login}” into the program {request.Program} for the first time.";
+        var goal = $"{AppName.Visible} types “{request.Login}” into the program {request.Program} for the first time.";
         if (!request.IsMarked)
         {
-            var message = $"{AppName.Short} wants to type “{request.Login}” into the program {request.Program} for the first time.";
+            var message = $"{AppName.Visible} wants to type “{request.Login}” into the program {request.Program} for the first time.";
             switch (await screen.WithOwnerAsync(target, owner => windows.AskAsync(owner, message)))
             {
                 case ConsentAnswer.Yes:

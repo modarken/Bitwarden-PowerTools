@@ -18,7 +18,7 @@ public sealed record LastPress(HotkeyResult Result, DateTimeOffset At)
         { Outcome: HotkeyOutcome.CannotCheckMasterPassword } => "Nothing was typed, because your master password could not be checked",
         { Outcome: HotkeyOutcome.TooManyWrongAnswers } => "Nothing was typed, because the master password was wrong",
         { Typing: { } typing } => $"{(typing.HasTyped ? "Only a part was typed" : "Nothing was typed")}, because {GetReason(typing)}",
-        _ => $"Something went wrong in {AppName.Short}, so not everything may be typed",
+        _ => $"Something went wrong in {AppName.Visible}, so not everything may be typed",
     };
 
     public string GetDetail(DateTimeOffset now)

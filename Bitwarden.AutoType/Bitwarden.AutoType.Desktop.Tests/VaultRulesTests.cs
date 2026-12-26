@@ -110,8 +110,8 @@ public class VaultRulesTests
         (one.OrganizationId, two.OrganizationId) = ("o", "o");
         var withoutFields = new Cipher { OrganizationId = "o" };
 
-        Assert.Equal("1 entry with custom fields belongs to an organization. AutoType cannot read it.", Read(one, withoutFields).Notice);
-        Assert.Equal("2 entries with custom fields belong to an organization. AutoType cannot read them.", Read(one, two).Notice);
+        Assert.Equal("1 entry with custom fields belongs to an organization. VaultHand cannot read it.", Read(one, withoutFields).Notice);
+        Assert.Equal("2 entries with custom fields belong to an organization. VaultHand cannot read them.", Read(one, two).Notice);
     }
 
     private static VaultRules Read(params Cipher[] entries)

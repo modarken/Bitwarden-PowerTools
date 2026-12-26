@@ -30,7 +30,7 @@ public sealed record VaultRules(
             var lines = new List<string>();
             Add(UnreadableEntries, "1 entry could not be read.", "{0} entries could not be read.");
             Add(InvalidRules, "1 rule is not valid and is not used.", "{0} rules are not valid and are not used.");
-            Add(OrganizationEntries, $"1 entry with custom fields belongs to an organization. {AppName.Short} cannot read it.", $"{{0}} entries with custom fields belong to an organization. {AppName.Short} cannot read them.");
+            Add(OrganizationEntries, $"1 entry with custom fields belongs to an organization. {AppName.Visible} cannot read it.", $"{{0}} entries with custom fields belong to an organization. {AppName.Visible} cannot read them.");
             return lines.Count == 0 ? null : string.Join('\n', lines);
 
             void Add(int count, string one, string many)

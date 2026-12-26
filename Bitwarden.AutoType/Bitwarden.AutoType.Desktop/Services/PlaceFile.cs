@@ -53,8 +53,8 @@ public sealed class PlaceFile
     /// <summary>One sentence for the page Logins, or null when nothing is wrong.</summary>
     public static string? Describe(PlaceFileState state) => state switch
     {
-        PlaceFileState.Damaged => $"The list of remembered programs was damaged, so {AppName.Short} starts a new one.",
-        PlaceFileState.NotReadable => $"The list of remembered programs is in use by another program. {AppName.Short} does not know them until you start it again, and what you pick until then is not kept.",
+        PlaceFileState.Damaged => $"The list of remembered programs was damaged, so {AppName.Visible} starts a new one.",
+        PlaceFileState.NotReadable => $"The list of remembered programs is in use by another program. {AppName.Visible} does not know them until you start it again, and what you pick until then is not kept.",
         _ => null,
     };
 

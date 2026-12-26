@@ -131,7 +131,7 @@ public partial class App : Application
     {
         var screen = new NoteScreen();
         screen.Answered += (_, _) => End();
-        screen.Show(new Note(Tone.Red, IconKind.Attention, $"{AppName.Short} could not start",
+        screen.Show(new Note(Tone.Red, IconKind.Attention, $"{AppName.Visible} could not start",
             $"Windows did not let it read or write its settings ({problem.GetType().Name}). Start it again in a moment.", [new NoteButton("Close")]) { IsStrong = true },
             new ScreenPlace(IntPtr.Zero, IsAtClock: true));
     }

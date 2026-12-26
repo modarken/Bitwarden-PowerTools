@@ -25,7 +25,7 @@ public sealed class UnexpectedErrors(ILogger<UnexpectedErrors> logger, TimeProvi
 
         _last = (reason, _timeProvider.GetTimestamp());
         logger.LogError("Unexpected error: {Reason}", reason);
-        Occurred?.Invoke(this, $"Something went wrong in {AppName.Short}. It goes on running. If something does not work, start it again.");
+        Occurred?.Invoke(this, $"Something went wrong in {AppName.Visible}. It goes on running. If something does not work, start it again.");
     }
 
     /// <summary>The types and the places in the code. The messages can hold a name, an address or a part of a rule.</summary>

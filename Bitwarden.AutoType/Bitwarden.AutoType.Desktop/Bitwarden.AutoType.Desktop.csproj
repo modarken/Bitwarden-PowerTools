@@ -13,6 +13,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- The advice is for Windows Forms apps. This is a WPF app, which takes its DPI setting from the manifest. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <!-- Windows shows this name, for example when it asks for administrator rights. It is the one in AppName.cs. -->
+    <AssemblyTitle>VaultHand</AssemblyTitle>
     <Version>1.4.2</Version>
     <AssemblyVersion>1.4.2.0</AssemblyVersion>
     <FileVersion>1.4.2.0</FileVersion>

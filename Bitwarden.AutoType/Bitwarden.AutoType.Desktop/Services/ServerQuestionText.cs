@@ -20,7 +20,7 @@ public static class ServerQuestionText
             CertificateQuestion { Certificate: var certificate } => DescribeCertificate(certificate, now),
             PlainHttpQuestion http => new ServerQuestionInfo(
                 "Use this server without encryption?",
-                $"The address of {http.Server} starts with http, not https. Anybody on the way to the server can read your sign-in and use it. {AppName.Short} sends nothing to it until you agree.",
+                $"The address of {http.Server} starts with http, not https. Anybody on the way to the server can read your sign-in and use it. {AppName.Visible} sends nothing to it until you agree.",
                 string.Empty,
                 "Say yes only if you trust the whole network between this PC and the server. It is better to set up https on the server.",
                 "Yes, Use http"),
@@ -36,7 +36,7 @@ public static class ServerQuestionText
 
     public static string DescribeTrusted(TrustedCertificate certificate)
     {
-        return $"For {certificate.Server} {AppName.Short} accepts one certificate that Windows does not trust. SHA-256 fingerprint: {FormatFingerprint(certificate.Sha256)}";
+        return $"For {certificate.Server} {AppName.Visible} accepts one certificate that Windows does not trust. SHA-256 fingerprint: {FormatFingerprint(certificate.Sha256)}";
     }
 
     private static ServerQuestionInfo DescribeCertificate(ServerCertificate certificate, DateTimeOffset now)
@@ -62,13 +62,13 @@ public static class ServerQuestionText
         return certificate.ReplacesTrusted
             ? new ServerQuestionInfo(
                 "The certificate of your server has changed. Trust the new one?",
-                $"{certificate.Server} shows another certificate than the one you accepted, and Windows does not trust it. {problem} {AppName.Short} sends nothing to it until you agree.",
+                $"{certificate.Server} shows another certificate than the one you accepted, and Windows does not trust it. {problem} {AppName.Visible} sends nothing to it until you agree.",
                 facts,
                 advice,
                 "Yes, Trust the New One")
             : new ServerQuestionInfo(
                 "Trust this certificate?",
-                $"Windows does not trust the certificate of {certificate.Server}. {problem} {AppName.Short} sends nothing to it until you agree.",
+                $"Windows does not trust the certificate of {certificate.Server}. {problem} {AppName.Visible} sends nothing to it until you agree.",
                 facts,
                 advice,
                 "Yes, Trust This One");

@@ -31,7 +31,7 @@ public sealed partial class HotkeyViewModel(AppState state, Action<AppAction> ru
         (true, _, _) when _problem is not null => new RuleAdvice(Tone.Amber, IconKind.Attention, _problem),
         (true, _, _) => new RuleAdvice(Tone.Quiet, IconKind.Info, "Auto-type waits until you have chosen."),
         (_, _, false) => new RuleAdvice(Tone.Quiet, IconKind.Pause, "Auto-type is off, so the hotkey does nothing."),
-        (_, true, _) => new RuleAdvice(Tone.Red, IconKind.Attention, $"Choose a different one, or close the other program. {AppName.Short} tries again every few seconds.", "Another program uses this hotkey. "),
+        (_, true, _) => new RuleAdvice(Tone.Red, IconKind.Attention, $"Choose a different one, or close the other program. {AppName.Visible} tries again every few seconds.", "Another program uses this hotkey. "),
         _ => new RuleAdvice(Tone.Good, IconKind.Check, "The hotkey works."),
     };
 

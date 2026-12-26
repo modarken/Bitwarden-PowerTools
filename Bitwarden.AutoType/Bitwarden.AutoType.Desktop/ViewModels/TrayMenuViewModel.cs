@@ -22,7 +22,7 @@ public sealed class TrayMenuViewModel
         ProblemCommand = Then(() => run(Problem!.Action));
         Items =
         [
-            new($"Open {AppName.Short}", IconKind.Window, Then(open), IsMain: true),
+            new($"Open {AppName.Visible}", IconKind.Window, Then(open), IsMain: true),
             new(isOn ? "Turn auto-type off" : "Turn auto-type on", IconKind.Key, Then(() => turn(!isOn))),
             new("Get logins now", IconKind.Sync, Then(() => run(AppAction.GetLogins), status.Condition is not (AppCondition.NotSignedIn or AppCondition.SignInCleared))),
             new("Exit", IconKind.Exit, Then(exit), StartsGroup: true),

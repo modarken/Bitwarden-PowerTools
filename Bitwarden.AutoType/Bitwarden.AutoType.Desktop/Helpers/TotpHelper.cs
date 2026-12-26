@@ -57,7 +57,7 @@ public static class TotpHelper
                 null or "" or "SHA1" => OtpHashMode.Sha1,
                 "SHA256" => OtpHashMode.Sha256,
                 "SHA512" => OtpHashMode.Sha512,
-                _ => throw new NotSupportedException($"the one-time code uses a method that {AppName.Short} does not know"),
+                _ => throw new NotSupportedException($"the one-time code uses a method that {AppName.Visible} does not know"),
             };
         }
 

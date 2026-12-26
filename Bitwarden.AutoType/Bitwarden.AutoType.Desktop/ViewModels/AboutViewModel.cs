@@ -26,7 +26,7 @@ public sealed partial class AboutViewModel : PageViewModel
 
     public static string SourceText { get; } = UpdateService.GitHubRepoUrl["https://".Length..];
 
-    public static string DailyText { get; } = $"{AppName.Short} asks GitHub for the newest version and tells you. It installs nothing by itself.";
+    public static string DailyText { get; } = $"{AppName.Visible} asks GitHub for the newest version and tells you. It installs nothing by itself.";
 
     private UpdateStatus Update => _updates.Status;
 
@@ -55,8 +55,8 @@ public sealed partial class AboutViewModel : PageViewModel
 
     public string Text => !_updates.IsInstalled ? "Only a copy that was set up with the installer can be updated." : Update.State switch
     {
-        UpdateState.Available => $"To install it, {AppName.Short} closes for a moment and starts again.",
-        UpdateState.Loaded => $"{AppName.Short} closes for a moment and starts again. Or it installs the next time you start it.",
+        UpdateState.Available => $"To install it, {AppName.Visible} closes for a moment and starts again.",
+        UpdateState.Loaded => $"{AppName.Visible} closes for a moment and starts again. Or it installs the next time you start it.",
         UpdateState.LookFailed => $"GitHub did not answer. {LastLook}",
         UpdateState.LoadFailed => "GitHub did not answer. Your version keeps working.",
         UpdateState.InstallFailed => "Your version keeps working. Exit it and start it again to try once more.",

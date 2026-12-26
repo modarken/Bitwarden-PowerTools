@@ -257,7 +257,7 @@ public sealed class AppController : IDisposable
         {
             settings.WereBackupNewsTold = true;
             _parts.Save(settings);
-            _view.Notify($"{AppName.Short} makes no backups any more", "Your files stay where they are. Click here to read what to do now.", () => _view.OpenWindow(PageKind.Home));
+            _view.Notify($"{AppName.Visible} makes no backups any more", "Your files stay where they are. Click here to read what to do now.", () => _view.OpenWindow(PageKind.Home));
         }
     }
 
@@ -301,7 +301,7 @@ public sealed class AppController : IDisposable
 
         KeepLastSuccess(_parts.Bitwarden.Status);
         State.Set(ReadSituation());
-        var text = $"{AppName.Short}: {State.Status.Short}";
+        var text = $"{AppName.Visible}: {State.Status.Short}";
         _view.ShowMark(State.Status.Mark, text.Length <= LongestIconText ? text : text[..(LongestIconText - 1)] + "…");
         _notifier.Update(State.Status, State.Situation);
         _afterRestart?.OnStatus(State.Situation.Sync);
@@ -397,8 +397,8 @@ public sealed class AppController : IDisposable
 
         _parts.Settings.WasClosedOnce = true;
         _parts.Save(_parts.Settings);
-        _notes.Show(new Note(Tone.Good, IconKind.Check, $"{AppName.Short} keeps running",
+        _notes.Show(new Note(Tone.Good, IconKind.Check, $"{AppName.Visible} keeps running",
             "You find it here at the clock. If the icon is hidden, click the small arrow and drag it to the taskbar.",
-            [new NoteButton("Got it", IsMain: true), new NoteButton($"Exit {AppName.Short}", _exit)]), new ScreenPlace(IntPtr.Zero, IsAtClock: true));
+            [new NoteButton("Got it", IsMain: true), new NoteButton($"Exit {AppName.Visible}", _exit)]), new ScreenPlace(IntPtr.Zero, IsAtClock: true));
     }
 }

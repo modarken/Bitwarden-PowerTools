@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds and packages Bitwarden AutoType for local testing with Velopack.
+    Builds and packages VaultHand for local testing with Velopack.
 
 .DESCRIPTION
     This script:
@@ -56,7 +56,7 @@ $repoRoot = Split-Path -Parent $scriptDir
 Set-Location $repoRoot
 
 Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "  Bitwarden AutoType - Release Builder" -ForegroundColor Cyan
+Write-Host "  VaultHand - Release Builder" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -197,6 +197,7 @@ Write-Host "Packaging with Velopack..." -ForegroundColor Gray
 $vpkArgs = @(
     "pack"
     "--packId", $AppId
+    "--packTitle", "VaultHand"
     "--packVersion", $Version
     "--packDir", $PublishDir
     "--mainExe", $ExeName
@@ -214,6 +215,12 @@ if (Test-Path $IconPath) {
 & dotnet vpk @vpkArgs
 
 if ($LASTEXITCODE -ne 0) { throw "Velopack packaging failed" }
+
+# What people download has the visible name. The updater looks for the packages, which keep theirs.
+foreach ($part in "Setup.exe", "Portable.zip") {
+    Rename-Item "$ReleasesDir\$AppId-win-$part" "VaultHand-$part"
+    (Get-Content "$ReleasesDir\assets.win.json" -Raw).Replace("$AppId-win-$part", "VaultHand-$part") | Set-Content "$ReleasesDir\assets.win.json" -NoNewline
+}
 
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Green

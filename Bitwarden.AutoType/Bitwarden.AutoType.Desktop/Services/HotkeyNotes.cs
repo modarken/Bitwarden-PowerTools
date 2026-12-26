@@ -28,18 +28,18 @@ public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRest
             HotkeyOutcome.NoMatch => new Note(Tone.Quiet, IconKind.Search, "No rule fits this window", $"The search is set to “Rules only”. Nothing was typed into {Quote(result.Title, "this window")}.",
                 [new NoteButton("Make a rule", () => run(AppAction.MakeRule)), new NoteButton("Change the search", () => run(AppAction.ChangeSearch))]),
             HotkeyOutcome.Typed when result.NewPlace is { } newPlace => new Note(Tone.Good, IconKind.Check, "Typed, without Enter",
-                $"Look at the fields, then press Enter yourself. The next time {AppName.Short} knows the login for {newPlace.Program} and presses Enter too.",
+                $"Look at the fields, then press Enter yourself. The next time {AppName.Visible} knows the login for {newPlace.Program} and presses Enter too.",
                 [new NoteButton("Do not remember", () => places.Forget(newPlace, result.LoginId!)), new NoteButton("Got it")]),
             HotkeyOutcome.Typed => OldCopy(getStatus()),
             HotkeyOutcome.WaitingForCode => new Note(Tone.Quiet, IconKind.Sync, "Waiting for a fresh code",
                 $"The old one ends in {SayTime(result.Wait)}. The new one is typed by itself. A key or a click stops it.", []),
             HotkeyOutcome.CannotCheckMasterPassword => new Note(Tone.Amber, IconKind.Exclamation, "Nothing was typed",
-                $"{AppName.Short} cannot check your master password at the moment, so it does not type “{result.Login}”. Get your logins again and repeat it.",
+                $"{AppName.Visible} cannot check your master password at the moment, so it does not type “{result.Login}”. Get your logins again and repeat it.",
                 [new NoteButton("Get logins now", () => run(AppAction.GetLogins), IsMain: true), new NoteButton("Close")]),
             HotkeyOutcome.TooManyWrongAnswers => new Note(Tone.Amber, IconKind.Lock, "Nothing was typed",
-                $"That was not your master password. {AppName.Short} asks again in {SayTime(result.Wait)}.", []),
+                $"That was not your master password. {AppName.Visible} asks again in {SayTime(result.Wait)}.", []),
             HotkeyOutcome.Stopped when result.Typing is { } typing => Stopped(typing, result.Title),
-            HotkeyOutcome.Failed => new Note(Tone.Red, IconKind.Exclamation, "Typing stopped", $"Something went wrong in {AppName.Short}. Look at the fields before you try again.", []),
+            HotkeyOutcome.Failed => new Note(Tone.Red, IconKind.Exclamation, "Typing stopped", $"Something went wrong in {AppName.Visible}. Look at the fields before you try again.", []),
             _ => null,
         };
 
@@ -60,11 +60,11 @@ public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRest
     private Note NeedsAdministrator(string title, ScreenPlace place)
     {
         return new Note(Tone.Amber, IconKind.Lock, "Nothing was typed",
-            $"{Quote(title)} needs administrator rights, and {AppName.Short} does not have them. After the restart, press the hotkey again.",
+            $"{Quote(title)} needs administrator rights, and {AppName.Visible} does not have them. After the restart, press the hotkey again.",
             [new NoteButton("Restart as administrator", () => _ = RestartAsync(title, place), IsMain: true), new NoteButton("Close")])
         {
             IsStrong = true,
-            Fallback = $"{Quote(title)} needs administrator rights. Click here to restart {AppName.Short} as administrator.",
+            Fallback = $"{Quote(title)} needs administrator rights. Click here to restart {AppName.Visible} as administrator.",
         };
     }
 
@@ -83,8 +83,8 @@ public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRest
             return;
         }
 
-        var reason = result == AdminRestartResult.Refused ? "and you did not allow them" : $"and Windows did not give them to {AppName.Short}";
-        notes.Show(new Note(Tone.Amber, IconKind.Lock, $"{AppName.Short} keeps running as before",
+        var reason = result == AdminRestartResult.Refused ? "and you did not allow them" : $"and Windows did not give them to {AppName.Visible}";
+        notes.Show(new Note(Tone.Amber, IconKind.Lock, $"{AppName.Visible} keeps running as before",
             $"{Quote(title)} needs administrator rights, {reason}. Nothing was typed.",
             [new NoteButton("Restart as administrator", () => _ = RestartAsync(title, place)), new NoteButton("Close", IsMain: true)]) { IsStrong = true }, place);
     }
@@ -94,11 +94,11 @@ public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRest
         return status.State switch
         {
             SyncState.Connecting or SyncState.Connected => new Note(Tone.Quiet, IconKind.Sync, "One moment",
-                $"{AppName.Short} is still getting your logins from the server. Press the hotkey again shortly.", []),
+                $"{AppName.Visible} is still getting your logins from the server. Press the hotkey again shortly.", []),
             SyncState.NotConfigured => new Note(Tone.Red, IconKind.Exclamation, "Nothing was typed",
-                $"{AppName.Short} has no logins, because you are not signed in.", [new NoteButton("Sign in", () => run(AppAction.SignIn), IsMain: true)]),
+                $"{AppName.Visible} has no logins, because you are not signed in.", [new NoteButton("Sign in", () => run(AppAction.SignIn), IsMain: true)]),
             _ => new Note(Tone.Red, IconKind.Exclamation, "Nothing was typed",
-                $"{AppName.Short} has no logins. {status.Message}".TrimEnd(), [new NoteButton("Open Account", () => run(AppAction.OpenAccount), IsMain: true)]),
+                $"{AppName.Visible} has no logins. {status.Message}".TrimEnd(), [new NoteButton("Open Account", () => run(AppAction.OpenAccount), IsMain: true)]),
         };
     }
 
@@ -113,7 +113,7 @@ public sealed class HotkeyNotes(NoteService notes, PlaceMemory places, AdminRest
 
         _oldCopySaid = now;
         return new Note(Tone.Red, IconKind.Exclamation, "Typed, but from an old copy",
-            $"{AppName.Short} got no logins from the server since {TimeText.Say(last, now)}. If the password was changed since then, it did not fit.",
+            $"{AppName.Visible} got no logins from the server since {TimeText.Say(last, now)}. If the password was changed since then, it did not fit.",
             [new NoteButton("Open Account", () => run(AppAction.OpenAccount), IsMain: true), new NoteButton("Later")]);
     }
 

@@ -101,7 +101,7 @@
                         <views:Icon Kind="Close" Size="14" Line="1.4" />
                     </Button>
                 </StackPanel>
-                <TextBlock Text="{x:Static local:AppName.Full}" FontSize="12" VerticalAlignment="Center" />
+                <TextBlock Text="{x:Static local:AppName.Visible}" FontSize="12" VerticalAlignment="Center" />
             </DockPanel>
 
             <DockPanel x:Name="Side" DockPanel.Dock="Left" Margin="8,6,8,12" LastChildFill="False">

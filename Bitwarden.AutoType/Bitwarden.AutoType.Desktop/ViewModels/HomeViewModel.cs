@@ -32,7 +32,7 @@ public sealed class HomeViewModel(AppState state, Action<AppAction> run, Func<Up
         }
     }
 
-    public string LastPressHeadline => LastPress?.Headline ?? $"Not pressed since {AppName.Short} started.";
+    public string LastPressHeadline => LastPress?.Headline ?? $"Not pressed since {AppName.Visible} started.";
 
     public string? LastPressDetail => LastPress?.GetDetail(State.Now);
 
@@ -52,7 +52,7 @@ public sealed class HomeViewModel(AppState state, Action<AppAction> run, Func<Up
             [
                 new(1, "Sign in", isSignedIn ? $"Done. {Status.SignIn.Text}" : "To your Bitwarden or Vaultwarden server.", [], "", isSignedIn),
                 new(2, "Press the hotkey", "Put the cursor in the user name field of any program and press", HotkeyKeys, ".", false),
-                new(3, "Pick the login", $"{AppName.Short} types it. The next time it knows which login belongs to that program.", [], "", false),
+                new(3, "Pick the login", $"{AppName.Visible} types it. The next time it knows which login belongs to that program.", [], "", false),
             ];
         }
     }
