@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Bitwarden.AutoType.Desktop.Services;
 using Bitwarden.Core.Models;
 using Microsoft.Extensions.Logging;
@@ -64,6 +65,25 @@ public class VaultRulesTests
         entry.Name = "?";
 
         Assert.Null(Assert.Single(Read(entry).Rules).Field.Name);
+    }
+
+    [Fact]
+    public void TrashAndArchiveAreLeftOut()
+    {
+        // As the server sends it
+        var json = $$"""
+            {"ciphers":[
+                {"id":"1","deletedDate":"2026-01-01T00:00:00Z","fields":[{{Field()}}]},
+                {"id":"2","archivedDate":"2026-01-01T00:00:00Z","fields":[{{Field()}}]},
+                {"id":"3","deletedDate":null,"archivedDate":null,"fields":[{{Field()}}]}
+            ]}
+            """;
+        static string Field() => $$"""{"name":"{{Encrypt("AutoType:Custom")}}","value":"{{Encrypt(Rule)}}"}""";
+
+        var vault = Read(JsonSerializer.Deserialize<SyncResponse>(json, JsonSerializerOptions.Web)!.Ciphers!);
+
+        Assert.Equal("3", Assert.Single(vault.Rules).Cipher.Id);
+        Assert.Null(vault.Notice);
     }
 
     private static VaultRules Read(params Cipher[] entries)

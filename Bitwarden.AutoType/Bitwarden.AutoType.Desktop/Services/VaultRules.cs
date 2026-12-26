@@ -48,7 +48,8 @@ public sealed record VaultRules(
         var (unreadableEntries, invalidRules) = (0, 0);
         foreach (var cipher in vault.Ciphers ?? [])
         {
-            if (cipher?.Fields is not { Length: > 0 } fields)
+            // Bitwarden does not fill in entries from the trash and the archive either.
+            if (cipher is not { Fields: { Length: > 0 } fields, DeletedDate: null, ArchivedDate: null })
             {
                 continue;
             }
