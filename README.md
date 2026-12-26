@@ -170,10 +170,10 @@ Build custom sequences using these placeholders:
 | `{CUSTOM:FieldName}` | Custom field value | Value of custom field |
 | `{TAB}` | Tab key | Moves to next field |
 | `{ENTER}` | Enter key | Submits form |
-| `{SHIFT}` | Shift modifier | Next key pressed with Shift |
-| `{CTRL}` | Ctrl modifier | Next key pressed with Ctrl |
-| `{ALT}` | Alt modifier | Next key pressed with Alt |
-| `{DELAY=1000}` | Wait 1000 milliseconds | Pauses typing |
+| `{CONTROL:DOWN}a{CONTROL:UP}` | Keys held together, also with `SHIFT`, `ALT` and `LEFTWINDOWS` | Selects everything |
+| `{DELAY=1000}` or `{1000}` | Wait 1000 milliseconds | Pauses typing |
+
+Text arrives exactly as it is in Bitwarden, whatever your keyboard layout is. Characters that the layout of the window has are sent as ordinary keys, all others as Unicode characters, and so are letters while Caps Lock is on. A number in braces is always a pause, `{1}` too. A one-time code is calculated directly before it is typed. If a placeholder is not known, or the login has no such value, nothing is typed and a notification says what is missing. `{TOTP}` reads a secret or an `otpauth://totp/` address. Codes of Steam are not supported.
 
 **Example Sequences:**
 

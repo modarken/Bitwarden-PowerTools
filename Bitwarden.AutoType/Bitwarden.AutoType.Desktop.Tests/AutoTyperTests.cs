@@ -1,5 +1,7 @@
+using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Windows;
 using Bitwarden.AutoType.Desktop.Windows.Native;
+using Bitwarden.Core.Models;
 using Xunit;
 
 namespace Bitwarden.AutoType.Desktop.Tests;
@@ -15,20 +17,21 @@ public class AutoTyperTests
     private static readonly TargetWindow Other = new(2, 20, 200);
     private static readonly TargetWindow DialogOfTheSameProgram = new(3, 10, 100);
 
-    // "aB", Tab, Shift held by the rule around "c", a pause, "d"
+    // The keys "aB" and Tab, Shift held by the rule around "c", a pause, "d", and a character
     private static readonly EmulatedKeystroke[] Sequence =
     [
         new() { VirtualKey = 0x41 },
-        new() { VirtualKey = 0x42, KeyModifierFlags = 1 },
+        new() { VirtualKey = 0x42, WithShift = true },
         new() { VirtualKey = 0x09 },
         new() { VirtualKey = Shift, DirectionType = EmulatedKeystrokeTypes.Down },
         new() { VirtualKey = 0x43 },
         new() { VirtualKey = Shift, DirectionType = EmulatedKeystrokeTypes.Up },
         new() { Delay = TimeSpan.FromSeconds(1) },
         new() { VirtualKey = 0x44 },
+        new() { Character = "ß" },
     ];
 
-    private const int AllDowns = 7;
+    private const int AllDowns = 8;
 
     private readonly RecordingDesktop _desktop = new(Wanted);
     private readonly AutoTyper _typer;
@@ -42,7 +45,7 @@ public class AutoTyperTests
 
         Assert.Equal(new TypingResult(TypingEnd.Typed, true), result);
         Assert.Null(result.Message);
-        Assert.Equal("+41 -41 +10 +42 -42 -10 +09 -09 +10 +43 -43 -10 +44 -44", _desktop.Log);
+        Assert.Equal("+41 -41 +10 +42 -42 -10 +09 -09 +10 +43 -43 -10 +44 -44 ß", _desktop.Log);
         AssertOnlyWantedWindowGotKeysAndNoneIsHeld();
     }
 
@@ -229,6 +232,118 @@ public class AutoTyperTests
     }
 
     [Fact]
+    public async Task CharactersOfTheLayoutOfTheWindowAreOrdinaryKeys()
+    {
+        _desktop.Layout["x"] = new(0x58, false, true);
+        _desktop.Layout["P"] = new(0x50, true, true);
+        _desktop.Layout["0"] = new(0x30, false, true);
+
+        var result = await TypeRuleAsync("x{PASSWORD}{ENTER}", "P0");
+
+        Assert.Equal(TypingEnd.Typed, result.End);
+        Assert.Equal("+58 -58 +10 +50 -50 -10 +30 -30 +0D -0D", _desktop.Log);
+    }
+
+    [Fact]
+    public async Task OtherCharactersAreSentAsTheyAreInTheRightPlace()
+    {
+        _desktop.Layout["a"] = new(0x41, false, true);
+        _desktop.Layout["^"] = new(0xDC, false, false); // a dead key
+
+        await TypeRuleAsync("{PASSWORD}", "aß^a€a😀Яa");
+
+        Assert.Equal("+41 -41 ß ^ +41 -41 € +41 -41 😀 Я +41 -41", _desktop.Log);
+    }
+
+    [Fact]
+    public async Task LettersAreSentAsTheyAreWhileCapsLockIsOn()
+    {
+        _desktop.Layout["a"] = new(0x41, false, true);
+        _desktop.Layout["B"] = new(0x42, true, true);
+        _desktop.Layout["1"] = new(0x31, false, true);
+        _desktop.UserPresses(Control, staysDown: true);
+        _desktop.OnDelay = () =>
+        {
+            // The user presses Caps Lock while the run waits for the hotkey.
+            _desktop.CapsLock = true;
+            _desktop.UserReleases(Control);
+        };
+
+        Assert.Equal(TypingEnd.Typed, (await TypeRuleAsync("a{PASSWORD}", "aB1")).End);
+        Assert.Equal("a a B +31 -31", _desktop.Log);
+    }
+
+    [Theory]
+    [InlineData("{CAPSLOCK}{PASSWORD}{CAPSLOCK}", "+14 -14 +41 -41 +14 -14")]
+    [InlineData("{SHIFT:DOWN}{PASSWORD}{SHIFT:UP}", "+10 +41 -41 -10")]
+    public async Task KeysThatTheRuleItselfPressesWorkOnValues(string sequence, string log)
+    {
+        _desktop.Layout["a"] = new(0x41, false, true);
+        _desktop.CapsLock = sequence.Contains("CAPSLOCK");
+
+        await TypeRuleAsync(sequence, "a");
+
+        Assert.Equal(log, _desktop.Log);
+    }
+
+    [Fact]
+    public async Task OneTimeCodeIsCalculatedWhenItIsItsTurn()
+    {
+        const string Secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"; // of the examples in RFC 6238
+        var clock = new TestClock(DateTimeOffset.FromUnixTimeSeconds(1111111079));
+        _desktop.OnDelay = () => clock.SetWallClock(_desktop.Items.Count >= 1 && clock.GetUtcNow().ToUnixTimeSeconds() == 1111111079 ? TimeSpan.FromSeconds(30) : TimeSpan.Zero);
+        var early = TotpHelper.GenerateTotpCode(Secret, DateTimeOffset.FromUnixTimeSeconds(1111111079).UtcDateTime);
+        var late = TotpHelper.GenerateTotpCode(Secret, DateTimeOffset.FromUnixTimeSeconds(1111111109).UtcDateTime);
+        Assert.NotEqual(early, late);
+
+        await _typer.TypeAsync(Wanted, "title", new BitwardenKeystrokeSequence("a{TOTP}", null, new Cipher { Login = new() { Totp = Secret } }, value => value, clock));
+
+        Assert.Equal("a" + late, string.Concat(_desktop.Items));
+    }
+
+    [Fact]
+    public async Task CharactersThatTheRulePressesWithCtrlAreKeysOfTheLayoutOfTheWindow()
+    {
+        _desktop.CapsLock = true;
+        _desktop.Layout["a"] = new(0x51, false, true);
+        _desktop.Layout["{"] = new(0x37, true, false);
+
+        await TypeRuleAsync("a{CONTROL:DOWN}a{LEFTCURLYBRACE}{PASSWORD}{CONTROL:UP}a");
+
+        Assert.Equal("a +11 +51 -51 +10 +37 -37 -10 p -11 a", _desktop.Log);
+    }
+
+    [Fact]
+    public async Task CharacterWithoutAKeyStopsBeforeTheFirstKey()
+    {
+        var result = await TypeRuleAsync("a{CONTROL:DOWN}€{CONTROL:UP}");
+
+        Assert.Equal(new TypingResult(TypingEnd.NoKeyForCharacter, false), result);
+        Assert.Equal("", _desktop.Log);
+    }
+
+    [Fact]
+    public async Task CtrlThatWindowsAddsToTheRightAltIsNotTheUser()
+    {
+        _desktop.Layout["q"] = new(0x51, false, true);
+
+        Assert.Equal(TypingEnd.Typed, (await TypeRuleAsync("{RIGHTALT:DOWN}qq{RIGHTALT:UP}a{RIGHTALT}a")).End);
+        Assert.Empty(_desktop.Held);
+    }
+
+    [Fact]
+    public async Task RuleThatCannotBeUsedTypesNothingAndSaysWhy()
+    {
+        var sequence = new BitwardenKeystrokeSequence("ab{PASSWORD}", null, new Cipher(), value => value);
+
+        var result = await _typer.TypeAsync(Wanted, "title", sequence);
+
+        Assert.Equal((TypingEnd.RuleNotUsable, false), (result.End, result.HasTyped));
+        Assert.Equal("Nothing was typed, because the login has no password.", result.Message);
+        Assert.Empty(_desktop.Downs);
+    }
+
+    [Fact]
     public async Task LongTextHasNoTimeLimit()
     {
         var result = await _typer.TypeAsync(Wanted, "title", new Keystrokes([.. Enumerable.Repeat(Sequence[0], 1000)]));
@@ -257,6 +372,12 @@ public class AutoTyperTests
 
         Assert.Equal(texts.Count, texts.Distinct().Count());
         Assert.All(texts, text => Assert.Matches(@"^[A-Z][^.!?]*\.$", text));
+    }
+
+    private Task<TypingResult> TypeRuleAsync(string sequence, string password = "p")
+    {
+        var cipher = new Cipher { Login = new() { Password = password } };
+        return _typer.TypeAsync(Wanted, "title", new BitwardenKeystrokeSequence(sequence, null, cipher, value => value));
     }
 
     private Task<TypingResult> TypeAsync() => _typer.TypeAsync(Wanted, "title", new Keystrokes(Sequence));
@@ -289,7 +410,10 @@ public class AutoTyperTests
         public TimeSpan Waited { get; private set; }
         public List<(byte Key, TargetWindow Window)> Downs { get; } = [];
         public HashSet<byte> Held { get; } = [];
+        public IReadOnlyList<string> Items => _log;
         public string Log => string.Join(' ', _log);
+        public Dictionary<string, CharacterKey> Layout { get; } = [];
+        public bool CapsLock { get; set; }
 
         public TargetWindow GetForeground() => Front;
 
@@ -322,6 +446,29 @@ public class AutoTyperTests
             {
                 SetDown(0xA0); // Windows reports the left key too
             }
+
+            if (virtualKey == (byte)VirtualKeys.RightMenu)
+            {
+                // AltGr
+                SetDown((byte)VirtualKeys.Menu);
+                SetDown(Control);
+                SetDown((byte)VirtualKeys.LeftControl);
+            }
+        }
+
+        public void TypeCharacter(string character)
+        {
+            _log.Add(character);
+            Downs.Add(((byte)VirtualKeys.Packet, Front));
+        }
+
+        public bool IsCapsLockOn() => CapsLock;
+
+        public CharacterKey? FindKey(string character, TargetWindow window, bool isCapsLockOn)
+        {
+            return window == Wanted && Layout.TryGetValue(character, out var key)
+                ? key with { GivesCharacter = key.GivesCharacter && !(isCapsLockOn && char.IsLetter(character[0])) }
+                : null;
         }
 
         public void KeyUp(byte virtualKey)
@@ -332,6 +479,11 @@ public class AutoTyperTests
             if (virtualKey == Shift)
             {
                 _down.Remove(0xA0);
+            }
+
+            if (virtualKey == (byte)VirtualKeys.RightMenu)
+            {
+                _down.ExceptWith([(byte)VirtualKeys.Menu, Control, (byte)VirtualKeys.LeftControl]);
             }
         }
 

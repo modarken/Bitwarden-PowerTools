@@ -9,10 +9,11 @@ public static class WindowsConstants
     public const int WM_HOTKEY = 0x0312;
 
     public const int KEYEVENTF_EXTENDEDKEY = 0x0001;
-    public const int KEYEVENTF_KEYDOWN = 0x0000;
     public const int KEYEVENTF_KEYUP = 0x0002;
-    public const int KEYEVENTF_SILENT = 0x0004;
-    public const int KEYEVENTF_VK_OFF = 0x00DF;
+    public const int KEYEVENTF_UNICODE = 0x0004;
+    public const uint INPUT_KEYBOARD = 1;
+    public const uint MAPVK_VK_TO_VSC_EX = 4;
+    public const uint TOUNICODE_KEEP_KEYBOARD_STATE = 4;
 
     public const int WM_MOUSEACTIVATE = 0x0021;
     public const int MA_NOACTIVATE = 3;

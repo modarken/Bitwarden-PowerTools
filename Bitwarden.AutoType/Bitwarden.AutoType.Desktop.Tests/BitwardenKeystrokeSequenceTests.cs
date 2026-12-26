@@ -1,0 +1,143 @@
+using Bitwarden.AutoType.Desktop.Helpers;
+using Bitwarden.AutoType.Desktop.Windows;
+using Bitwarden.AutoType.Desktop.Windows.Native;
+using Bitwarden.Core.Models;
+using Xunit;
+
+namespace Bitwarden.AutoType.Desktop.Tests;
+
+/// <summary>From the sequence of a rule and a made-up login to what is typed.</summary>
+public class BitwardenKeystrokeSequenceTests
+{
+    [Theory]
+    [InlineData("{LEFTSHIFT}", VirtualKeys.LeftShift)]
+    [InlineData("{RIGHTSHIFT}", VirtualKeys.RightShift)]
+    [InlineData("{PRINTSCREEN}", VirtualKeys.Snapshot)]
+    [InlineData("{pgdown}", VirtualKeys.Next)]
+    [InlineData("{VK54}", VirtualKeys.N6)]
+    public void NamesStandForTheirKey(string sequence, VirtualKeys key)
+    {
+        Assert.Equal((byte)key, Assert.Single(Provide(sequence)).VirtualKey);
+    }
+
+    [Theory]
+    [InlineData("{500}", 500)]
+    [InlineData("{1}", 1)]
+    [InlineData("{2}", 2)]
+    [InlineData("{0}", 0)]
+    [InlineData("{DELAY=1000}", 1000)]
+    [InlineData("{delay=5}", 5)]
+    public void NumbersArePausesAndNeverAValueOfTheLogin(string sequence, int milliseconds)
+    {
+        var item = Assert.Single(Provide(sequence, Login));
+
+        Assert.Equal(new EmulatedKeystroke { Delay = TimeSpan.FromMilliseconds(milliseconds) }, item);
+    }
+
+    [Theory]
+    [InlineData("{ENTER:100}", EmulatedKeystrokeTypes.Press, 100)]
+    [InlineData("{enter:press}", EmulatedKeystrokeTypes.Press, null)]
+    [InlineData("{ENTER:Down}", EmulatedKeystrokeTypes.Down, null)]
+    [InlineData("{ENTER:UP}", EmulatedKeystrokeTypes.Up, null)]
+    public void KeysCanBeHeld(string sequence, EmulatedKeystrokeTypes type, int? milliseconds)
+    {
+        var item = Assert.Single(Provide(sequence));
+
+        Assert.Equal((byte)VirtualKeys.Return, item.VirtualKey);
+        Assert.Equal((type, milliseconds), (item.DirectionType, (int?)item.PressTime?.TotalMilliseconds));
+    }
+
+    [Theory]
+    [InlineData("{ USERNAME }", "{USERNAME}")]
+    [InlineData("{PASSWORD }", "{PASSWORD}")]
+    [InlineData("{ TAB }", "{TAB}")]
+    [InlineData("{TAB: 500}", "{TAB:500}")]
+    [InlineData("{TAB:500 }", "{TAB:500}")]
+    [InlineData("{TAB:+50}", "{TAB:50}")]
+    [InlineData("{SHIFT: down}", "{SHIFT:DOWN}")]
+    [InlineData("{VK 13}", "{VK13}")]
+    [InlineData("{ENTER:}", "{ENTER}")]
+    [InlineData("{ 500 }", "{500}")]
+    [InlineData("{+500}", "{500}")]
+    [InlineData("{ DELAY= 500}", "{DELAY=500}")]
+    public void HarmlessSpellingsMeanTheSame(string sequence, string clean)
+    {
+        Assert.Equal(Provide(clean, Login), Provide(sequence, Login));
+        Assert.True(AutoTypeAuthoringValidator.ValidateSequence(sequence).IsValid);
+    }
+
+    [Fact]
+    public void SpacesInTheNameOfAFieldCount()
+    {
+        var cipher = new Cipher { Fields = [new() { Name = "pin", Value = "1" }, new() { Name = " pin", Value = "2" }] };
+
+        Assert.Equal("2", Assert.Single(Provide("{FIELD: pin}", cipher)).Character);
+    }
+
+    [Theory]
+    [InlineData("{CTRL}")]
+    [InlineData("{PASSWRD}")]
+    [InlineData("{}")]
+    [InlineData("{-5}")]
+    [InlineData("{DELAY=}")]
+    [InlineData("{DELAY=1s}")]
+    [InlineData("{99999999999}")]
+    [InlineData("{ENTER:long}")]
+    [InlineData("{ENTER:1:2}")]
+    [InlineData("{FIELD:}")]
+    [InlineData("{VK0}")]
+    [InlineData("{VK256}")]
+    public void UnknownPlaceholderTypesNothingAndIsNamed(string token)
+    {
+        var failure = Assert.Throws<SequenceException>(() => Provide($"a{token}b", Login));
+
+        Assert.Equal($"the rule has {token}, which AutoType does not know", failure.Message);
+        Assert.False(AutoTypeAuthoringValidator.ValidateSequence(token).IsValid);
+    }
+
+    [Fact]
+    public void LineBreaksAndTabsAreKeys()
+    {
+        var items = Provide("{NOTES}", new Cipher { Notes = "a\r\nb\nc\td" });
+
+        Assert.Equal(["a", null, "b", null, "c", null, "d"], items.Select(item => item.Character));
+        Assert.Equal([0x0D, 0x0D, 0x09], items.Where(item => item.Character is null).Select(item => (int)item.VirtualKey!));
+    }
+
+    [Theory]
+    [InlineData("{USERNAME}{TAB}{PASSWORD}", "the login has no username")]
+    [InlineData("{PASSWORD}", "the login has no password")]
+    [InlineData("{URL}", "the login has no address")]
+    [InlineData("{TOTP}", "the login has no one-time code")]
+    [InlineData("{FIELD:pin}", "the login has no field \"pin\"")]
+    [InlineData("{CUSTOM:empty}", "the login has no field \"empty\"")]
+    [InlineData("{CUSTOM:broken}", "the field \"broken\" of the login could not be read")]
+    public void MissingValueTypesNothingAndIsNamed(string sequence, string reason)
+    {
+        var cipher = new Cipher { Fields = [new() { Name = "empty" }, new() { Name = "broken", Value = "?" }] };
+
+        Assert.Equal(reason, Assert.Throws<SequenceException>(() => Provide(sequence, cipher)).Message);
+    }
+
+    [Fact]
+    public void ReasonOfAOneTimeCodeIsPassedOn()
+    {
+        var cipher = new Cipher { Login = new() { Totp = "steam://x" } };
+
+        Assert.Contains("Steam", Assert.Throws<SequenceException>(() => Provide("{TOTP}", cipher)).Message);
+    }
+
+    [Fact]
+    public void ComposerKnowsWhatTypingKnows()
+    {
+        Assert.All(new[] { "{NAME}{USERNAME}{PASSWORD}{URL}{NOTES}{TOTP}", "{FIELD:a b}", "{LEFTCURLYBRACE}{RIGHTCURLYBRACE}", "a}b{c", "{500}{DELAY=500}{F12}{VK54:10}" },
+            sequence => Assert.True(AutoTypeAuthoringValidator.ValidateSequence(sequence).IsValid));
+    }
+
+    private static readonly Cipher Login = new() { Name = "n", Login = new() { Username = "u", Password = "p" } };
+
+    private static EmulatedKeystroke[] Provide(string sequence, Cipher? cipher = null)
+    {
+        return [.. new BitwardenKeystrokeSequence(sequence, null, cipher ?? new Cipher(), value => value == "?" ? null : value).Provide()];
+    }
+}

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -20,7 +20,6 @@ namespace Bitwarden.AutoType.Desktop.Views
     public partial class TargetFinderSequenceComposerControl : UserControl
     {
         private static readonly Brush ErrorBrush = Brushes.IndianRed;
-        private static readonly Brush WarningBrush = Brushes.DarkOrange;
         private static readonly Brush SuccessBrush = Brushes.ForestGreen;
         private static readonly Brush NeutralBrush = Brushes.DimGray;
 
@@ -286,10 +285,7 @@ namespace Bitwarden.AutoType.Desktop.Views
             {
                 SetValidationText(ValidationSummaryTextBlock, "Fix the highlighted issues before copying this rule into Bitwarden.", ErrorBrush);
             }
-            else if (sequenceResult.HasWarnings)
-            {
-                SetValidationText(ValidationSummaryTextBlock, "Rule is usable. Review the sequence warning before copying if the token was intentional.", WarningBrush);
-            }
+
             else
             {
                 SetValidationText(ValidationSummaryTextBlock, "Rule is ready to copy into Bitwarden.", SuccessBrush);
@@ -343,9 +339,9 @@ namespace Bitwarden.AutoType.Desktop.Views
                 return;
             }
 
-            EditableTextBoxSequence.ToolTip = result.HasWarnings ? string.Join(Environment.NewLine, result.Warnings) : null;
-            EditableTextBoxSequence.BorderBrush = result.HasWarnings ? WarningBrush : SuccessBrush;
-            SetValidationText(SequenceValidationTextBlock, result.Summary, result.HasWarnings ? WarningBrush : SuccessBrush);
+            EditableTextBoxSequence.ToolTip = null;
+            EditableTextBoxSequence.BorderBrush = SuccessBrush;
+            SetValidationText(SequenceValidationTextBlock, result.Summary, SuccessBrush);
         }
 
         private static void SetValidationText(TextBlock textBlock, string message, Brush brush)

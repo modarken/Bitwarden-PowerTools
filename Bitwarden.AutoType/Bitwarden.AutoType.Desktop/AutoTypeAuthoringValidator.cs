@@ -6,84 +6,18 @@ using Bitwarden.AutoType.Desktop.Windows;
 
 namespace Bitwarden.AutoType.Desktop;
 
-public sealed record AutoTypeSequenceValidationResult(bool IsValid, IReadOnlyList<string> Warnings)
+/// <param name="Problems">One sentence for each placeholder that is not known.</param>
+public sealed record AutoTypeSequenceValidationResult(bool IsValid, IReadOnlyList<string> Problems)
 {
-    public bool HasWarnings => Warnings.Count > 0;
-
-    public string Summary => !IsValid
-        ? "Enter a keyboard sequence."
-        : Warnings.Count switch
-        {
-            0 => "Sequence looks valid.",
-            1 => Warnings[0],
-            _ => $"Sequence looks valid, but {Warnings.Count} token(s) will be typed literally or ignored at runtime."
-        };
+    public string Summary => IsValid ? "Sequence looks valid."
+        : Problems.Count == 0 ? "Enter a keyboard sequence."
+        : string.Join(' ', Problems);
 }
 
 public sealed record AutoTypeRuleTestResult(bool CanTest, bool IsMatch, string Message);
 
 public static class AutoTypeAuthoringValidator
 {
-    private static readonly Regex TokenRegex = new(@"{.*?}", RegexOptions.Compiled);
-
-    private static readonly HashSet<string> BitwardenPlaceholders = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "NAME",
-        "USERNAME",
-        "PASSWORD",
-        "URL",
-        "NOTES",
-        "TOTP"
-    };
-
-    private static readonly HashSet<string> SpecialKeywords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "LEFTCURLYBRACE",
-        "RIGHTCURLYBRACE",
-        "SHIFT",
-        "RIGHTSHIFT",
-        "LEFTSHIFT",
-        "ALT",
-        "LEFTALT",
-        "RIGHTALT",
-        "CONTROL",
-        "LEFTCONTROL",
-        "RIGHTCONTROL",
-        "TAB",
-        "LEFTWINDOWS",
-        "RIGHTWINDOWS",
-        "ENTER",
-        "BACK",
-        "SPACE",
-        "LEFT",
-        "DOWN",
-        "RIGHT",
-        "UP",
-        "INSERT",
-        "DELETE",
-        "HOME",
-        "END",
-        "PGUP",
-        "PGDOWN",
-        "CAPSLOCK",
-        "ESCAPE",
-        "NUMLOCK",
-        "PRINTSCREEN",
-        "SCROLLLOCK",
-        "F1",
-        "F2",
-        "F3",
-        "F4",
-        "F5",
-        "F6",
-        "F7",
-        "F8",
-        "F9",
-        "F10",
-        "F11",
-        "F12"
-    };
-
     public static string? ValidateRule(AutoTypeCustomField field)
     {
         var hasCombinedInclude = !string.IsNullOrWhiteSpace(field.Title)
@@ -125,15 +59,13 @@ public static class AutoTypeAuthoringValidator
             return new AutoTypeSequenceValidationResult(false, []);
         }
 
-        var warnings = TokenRegex
-            .Matches(sequence)
-            .Select(match => ValidateToken(match.Value))
-            .Where(message => !string.IsNullOrWhiteSpace(message))
-            .Cast<string>()
+        var unknown = SequenceParser.Parse(sequence)
+            .OfType<SequencePart.Unknown>()
+            .Select(part => $"{part.Token} is not known, so this rule would type nothing.")
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-        return new AutoTypeSequenceValidationResult(true, warnings);
+        return new AutoTypeSequenceValidationResult(unknown.Length == 0, unknown);
     }
 
     public static AutoTypeRuleTestResult TestDetectedWindow(AutoTypeCustomField field, string? windowTitle, string? processName, string? windowClassName)
@@ -164,79 +96,6 @@ public static class AutoTypeAuthoringValidator
         return new AutoTypeRuleTestResult(true, isMatch, isMatch
             ? "Detected window matches this rule."
             : BuildFailureMessage(field, matcher!, title, process, windowClass));
-    }
-
-    private static string? ValidateToken(string token)
-    {
-        if (token.Length < 2)
-        {
-            return null;
-        }
-
-        var inner = token[1..^1];
-        if (string.IsNullOrWhiteSpace(inner))
-        {
-            return null;
-        }
-
-        if (Int32.TryParse(inner, out _))
-        {
-            return null;
-        }
-
-        if (IsBitwardenPlaceholder(inner) || IsFieldPlaceholder(inner) || IsSpecialKeystroke(inner))
-        {
-            return null;
-        }
-
-        return $"Unknown token {token}; it will be typed literally at runtime.";
-    }
-
-    private static bool IsBitwardenPlaceholder(string token)
-    {
-        return BitwardenPlaceholders.Contains(token);
-    }
-
-    private static bool IsFieldPlaceholder(string token)
-    {
-        var separatorIndex = token.IndexOf(':');
-        if (separatorIndex < 0)
-        {
-            return false;
-        }
-
-        var prefix = token[..separatorIndex];
-        var fieldName = token[(separatorIndex + 1)..];
-
-        return (prefix.Equals("FIELD", StringComparison.OrdinalIgnoreCase)
-                || prefix.Equals("CUSTOM", StringComparison.OrdinalIgnoreCase))
-            && !string.IsNullOrWhiteSpace(fieldName);
-    }
-
-    private static bool IsSpecialKeystroke(string token)
-    {
-        var split = token.Split(':', 2, StringSplitOptions.None);
-        var keyword = split[0];
-
-        var isRecognizedKeyword = SpecialKeywords.Contains(keyword)
-            || (keyword.StartsWith("VK", StringComparison.OrdinalIgnoreCase)
-                && Byte.TryParse(keyword[2..], out _));
-
-        if (!isRecognizedKeyword)
-        {
-            return false;
-        }
-
-        if (split.Length == 1)
-        {
-            return true;
-        }
-
-        var modifier = split[1];
-        return Int32.TryParse(modifier, out _)
-            || modifier.Equals(nameof(EmulatedKeystrokeTypes.Down), StringComparison.OrdinalIgnoreCase)
-            || modifier.Equals(nameof(EmulatedKeystrokeTypes.Up), StringComparison.OrdinalIgnoreCase)
-            || modifier.Equals(nameof(EmulatedKeystrokeTypes.Press), StringComparison.OrdinalIgnoreCase);
     }
 
     private static string BuildFailureMessage(AutoTypeCustomField field, CompiledTargetMatcher matcher, string title, string process, string windowClass)

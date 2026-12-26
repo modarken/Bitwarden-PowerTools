@@ -131,12 +131,12 @@ public class HotkeyTests
         picker.Answer = r => new PickerChoice(r.Known[1], Piece.Password);
         hotkeys.Press();
         Assert.Equal((HotkeyOutcome.Typed, "Second"), (Assert.Single(results).Outcome, results[0].Login));
-        Assert.Equal([0x44], desktop.Typed); // d, and no Enter after it
+        Assert.Equal("d"u8.ToArray(), desktop.Typed); // and no Enter after it
 
         desktop.Typed.Clear();
         picker.Answer = r => new PickerChoice(r.Known[0], Piece.All);
         hotkeys.Press();
-        Assert.Equal([0x41, 0x09, 0x42, 0x0D], desktop.Typed); // a, Tab, b, Enter
+        Assert.Equal("a\tb\r"u8.ToArray(), desktop.Typed);
     }
 
     /// <summary>With the key of zeros that these tests sign in with.</summary>
@@ -193,7 +193,7 @@ public class HotkeyTests
     {
         public TargetWindow Window { get; set; } = new(1, 0, 1);
 
-        /// <summary>The keys that were typed. While this is null, a key is an error.</summary>
+        /// <summary>The keys and characters that were typed. While this is null, a key is an error.</summary>
         public List<byte>? Typed { get; init; }
 
         public TargetWindow GetForeground() => Window;
@@ -209,6 +209,12 @@ public class HotkeyTests
         public void KeyDown(byte virtualKey) => (Typed ?? throw new NotSupportedException()).Add(virtualKey);
 
         public void KeyUp(byte virtualKey) => _ = Typed ?? throw new NotSupportedException();
+
+        public void TypeCharacter(string character) => (Typed ?? throw new NotSupportedException()).Add((byte)character[0]);
+
+        public bool IsCapsLockOn() => Typed is null ? throw new NotSupportedException() : false;
+
+        public CharacterKey? FindKey(string character, TargetWindow window, bool isCapsLockOn) => Typed is not null ? null : throw new NotSupportedException();
 
         public Task Delay(TimeSpan time) => Typed is not null ? Task.CompletedTask : throw new NotSupportedException();
     }
