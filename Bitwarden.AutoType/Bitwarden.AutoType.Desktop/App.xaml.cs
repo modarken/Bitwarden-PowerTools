@@ -82,6 +82,7 @@ public partial class App : Application
         services.AddSingleton<NotifyIconService>();
         services.AddSingleton<BackupService>();
         services.AddSingleton<UpdateService>();
+        services.AddSingleton<UnexpectedErrors>();
         services.AddSingleton(this);
     }
 
@@ -113,6 +114,15 @@ public partial class App : Application
 
         var iconService = _host.Services.GetRequiredService<NotifyIconService>();
         iconService.Configure(window);
+
+        // Not earlier: an app that failed to start would go on without an icon.
+        var errors = _host.Services.GetRequiredService<UnexpectedErrors>();
+        errors.Occurred += (_, message) => iconService.ShowProblem(message);
+        DispatcherUnhandledException += (_, args) =>
+        {
+            errors.Handle(args.Exception);
+            args.Handled = true;
+        };
     }
 
     private async void Application_Exit(object sender, ExitEventArgs e)
@@ -124,7 +134,7 @@ public partial class App : Application
     {
         // There is no host yet when the start itself failed.
         var logger = _host?.Services.GetRequiredService<ILogger<App>>();
-        logger?.LogError((Exception)e.ExceptionObject, "Unhandled exception occurred");
+        logger?.LogCritical("Unhandled exception: {Reason}", e.ExceptionObject is Exception exception ? UnexpectedErrors.Describe(exception) : "unknown");
     }
 
     private async void OnSessionEnding(object sender, SessionEndingEventArgs e)

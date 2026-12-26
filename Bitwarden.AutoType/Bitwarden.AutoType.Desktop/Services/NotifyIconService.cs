@@ -259,6 +259,8 @@ public class NotifyIconService : IDisposable
         QueueNotification("Auto-type stopped", message);
     }
 
+    public void ShowProblem(string message) => QueueNotification("AutoType", message);
+
     private void QueueNotification(string title, string message)
     {
         Application.Current?.Dispatcher.BeginInvoke(() => ShowBalloonNotification(title, message, Forms.ToolTipIcon.Warning));

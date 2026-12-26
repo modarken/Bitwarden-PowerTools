@@ -332,7 +332,8 @@ public partial class AutoTypeViewModel : IDisposable
             {
                 ShowElevationWarning = true;
                 ElevationWarningMessage = $"The window '{windowTitle}' requires administrator privileges to automate.\n\nClick 'Restart as Admin' to enable autotype for protected windows.";
-                _logger.LogWarning($"Elevation required for window: {windowTitle} (Process: {processName})");
+                // A title can hold the name of an account, and logs are read by others too.
+                _logger.LogWarning("Elevation required for a window of {Process}", processName);
                 return;
             }
             
