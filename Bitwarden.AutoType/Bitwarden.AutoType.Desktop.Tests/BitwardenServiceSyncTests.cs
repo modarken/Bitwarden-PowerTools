@@ -231,6 +231,39 @@ public sealed class BitwardenServiceSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task FaultOfOneReceiverDoesNotReachTheOthers()
+    {
+        var updates = 0;
+        _service.RegisterOnDatabaseUpdated(_ => throw new InvalidOperationException("secret"));
+        _service.RegisterOnDatabaseUpdated(_ => updates++);
+
+        await _service.SyncNowAsync();
+
+        Assert.Equal((SyncState.Connected, 1), (_service.Status.State, updates));
+        Assert.Contains(_logger.Lines, line => line.Contains("InvalidOperationException"));
+        Assert.DoesNotContain(_logger.Lines, line => line.Contains("secret"));
+    }
+
+    [Theory]
+    [InlineData(200, 15 * 60)]
+    [InlineData(503, 5)]
+    public async Task NextAttemptIsPlannedEvenWhenAListenerFails(int status, int seconds)
+    {
+        _replies[RevisionDate] = _replies[RevisionDate] with { Status = status };
+        _service.StatusChanged += (_, _) => throw new InvalidOperationException();
+        await _service.StartAsync(default);
+        await WaitUntil(() => _server.CountOf(RevisionDate) == 1);
+        await Task.Delay(200);
+        Assert.Equal(1, _server.CountOf(RevisionDate));
+
+        _clock.Advance(TimeSpan.FromSeconds(seconds - 1));
+        await Task.Delay(100);
+        Assert.Equal(1, _server.CountOf(RevisionDate));
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await WaitUntil(() => _server.CountOf(RevisionDate) == 2);
+    }
+
+    [Fact]
     public async Task AccountThatMovedToV2AfterTheSignInIsNotRead()
     {
         _replies[Sync] = new Reply(200, """{"ciphers":[],"profile":{"privateKey":"7.new-format"}}""");

@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
@@ -22,7 +22,7 @@ public class BitwardenService : WPFBackgroundService
     private readonly Action<BitwardenClientConfiguration> _save;
     private readonly StateController<AutoTypeConfigurationStates> _state;
     private readonly WindowsCertificateCheck _windowsCheck;
-    private readonly List<Action<SyncResponse>> _syncResponseActions;
+    private ImmutableList<Action<SyncResponse>> _syncResponseActions = [];
     private readonly SemaphoreSlim _syncLock = new SemaphoreSlim(1, 1);
     private Session _session = new();
 
@@ -49,7 +49,6 @@ public class BitwardenService : WPFBackgroundService
         _bitwardenClientConfiguration = bitwardenClientConfiguration;
         _save = save;
         _state = state;
-        _syncResponseActions = new List<Action<SyncResponse>>();
         _state.StateChanged += OnConfigurationStateChanged;
 
         if (bitwardenClientConfiguration.old_allow_invalid_certificates == false)
@@ -200,8 +199,9 @@ public class BitwardenService : WPFBackgroundService
         var now = _timeProvider.GetUtcNow();
         if (exception is null)
         {
-            Publish(new SyncStatus(SyncState.Connected, LastSuccess: now));
+            // Plan first: whatever a listener does, the next attempt comes at its time.
             Schedule(SyncRetryPolicy.SyncInterval);
+            Publish(new SyncStatus(SyncState.Connected, LastSuccess: now));
             return;
         }
 
@@ -218,6 +218,7 @@ public class BitwardenService : WPFBackgroundService
             failures,
             nextAttempt?.ToString("u") ?? "after a change by the user");
 
+        Schedule(wait);
         Publish(new SyncStatus(
             isLasting ? SyncState.Stopped : SyncState.Retrying,
             failure?.Kind,
@@ -226,7 +227,6 @@ public class BitwardenService : WPFBackgroundService
             _status.LastSuccess,
             failures,
             failure?.Question));
-        Schedule(wait);
     }
 
     /// <summary>Plans the next attempt, or none until something changes.</summary>
@@ -559,7 +559,15 @@ public class BitwardenService : WPFBackgroundService
 
             foreach (var action in _syncResponseActions)
             {
-                action?.Invoke(syncResponse);
+                try
+                {
+                    action(syncResponse);
+                }
+                catch (Exception e)
+                {
+                    // The vault did arrive, and the others want it too.
+                    _logger.LogError("A receiver of the vault failed: {Reason}", e.GetType().Name);
+                }
             }
         }
     }
@@ -590,7 +598,7 @@ public class BitwardenService : WPFBackgroundService
 
     public void RegisterOnDatabaseUpdated(Action<SyncResponse> onDatabaseUpdated)
     {
-        _syncResponseActions.Add(onDatabaseUpdated);
+        ImmutableInterlocked.Update(ref _syncResponseActions, actions => actions.Add(onDatabaseUpdated));
     }
 
     /// <summary>The rule for every sign-in and sync: not below the limit, and not below what this account had before.</summary>
