@@ -114,15 +114,10 @@ function Get-InstalledAppVersion {
     return ($productVersion -split '\+')[0]
 }
 
-# Check if vpk is installed
-Write-Host "Checking Velopack CLI..." -ForegroundColor Gray
-try {
-    $null = Get-Command vpk -ErrorAction Stop
-    Write-Host "  Velopack CLI found" -ForegroundColor Green
-} catch {
-    Write-Host "  Installing Velopack CLI..." -ForegroundColor Yellow
-    dotnet tool install -g vpk
-}
+# The version of vpk is in .config\dotnet-tools.json
+Write-Host "Getting Velopack CLI..." -ForegroundColor Gray
+dotnet tool restore
+if ($LASTEXITCODE -ne 0) { throw "Velopack CLI could not be restored" }
 
 $tagName = "v$Version"
 $installedVersion = Get-InstalledAppVersion
@@ -210,7 +205,7 @@ if (Test-Path $IconPath) {
     $vpkArgs += $IconPath
 }
 
-& vpk @vpkArgs
+& dotnet vpk @vpkArgs
 
 if ($LASTEXITCODE -ne 0) { throw "Velopack packaging failed" }
 
