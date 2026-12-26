@@ -14,11 +14,13 @@ namespace Bitwarden.AutoType.Desktop.Services;
 /// <param name="Logins">The logins that have a rule.</param>
 /// <param name="UnreadableEntries">Entries with a field that could not be decrypted.</param>
 /// <param name="InvalidRules">Fields with the name of a rule and a text that is none.</param>
+/// <param name="OrganizationEntries">Entries with custom fields that only the key of an organization opens.</param>
 public sealed record VaultRules(
     IReadOnlyList<CachedAutoTypeEntry> Rules,
     IReadOnlyList<CipherDisplay> Logins,
     int UnreadableEntries,
-    int InvalidRules)
+    int InvalidRules,
+    int OrganizationEntries)
 {
     /// <summary>What the user has to know about the rest, or null.</summary>
     public string? Notice
@@ -28,6 +30,7 @@ public sealed record VaultRules(
             var lines = new List<string>();
             Add(UnreadableEntries, "1 entry could not be read.", "{0} entries could not be read.");
             Add(InvalidRules, "1 rule is not valid and is not used.", "{0} rules are not valid and are not used.");
+            Add(OrganizationEntries, "1 entry with custom fields belongs to an organization. AutoType cannot read it.", "{0} entries with custom fields belong to an organization. AutoType cannot read them.");
             return lines.Count == 0 ? null : string.Join('\n', lines);
 
             void Add(int count, string one, string many)
@@ -45,12 +48,18 @@ public sealed record VaultRules(
     {
         var rules = new List<CachedAutoTypeEntry>();
         var logins = new List<CipherDisplay>();
-        var (unreadableEntries, invalidRules) = (0, 0);
+        var (unreadableEntries, invalidRules, organizationEntries) = (0, 0, 0);
         foreach (var cipher in vault.Ciphers ?? [])
         {
             // Bitwarden does not fill in entries from the trash and the archive either.
             if (cipher is not { Fields: { Length: > 0 } fields, DeletedDate: null, ArchivedDate: null })
             {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(cipher.OrganizationId))
+            {
+                organizationEntries++;
                 continue;
             }
 
@@ -106,7 +115,7 @@ public sealed record VaultRules(
             unreadableEntries += isReadable ? 0 : 1;
         }
 
-        return new VaultRules(rules, [.. logins.OrderBy(login => login.Name)], unreadableEntries, invalidRules);
+        return new VaultRules(rules, [.. logins.OrderBy(login => login.Name)], unreadableEntries, invalidRules, organizationEntries);
 
         // The text of the exception can hold a part of the rule.
         void LogSkipped(Cipher cipher, Exception e) =>

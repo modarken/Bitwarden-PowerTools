@@ -368,6 +368,12 @@ You can add multiple `AutoType:Custom` fields to a single Bitwarden entry for di
    - Use [regex101.com](https://regex101.com/) to test your pattern
    - Make sure to use `.NET (C#)` flavor
 
+**Problem**: A rule is in Bitwarden, but the login is not in the list of the app.
+
+- The line below the list says when entries could not be read or rules are not valid.
+- Entries that belong to an organization cannot be read yet.
+- Entries in the trash and in the archive are left out.
+
 **Problem**: A message says that nothing, or only a part, was typed.
 
 The app types into the window that was in front when you pressed the hotkey, and into no other. It stops for good when:

@@ -103,6 +103,17 @@ public class VaultRulesTests
         Assert.Equal("2 entries could not be read.", vault.Notice);
     }
 
+    [Fact]
+    public void EntriesOfAnOrganizationAreCounted()
+    {
+        var (one, two) = (CreateEntry("one", new byte[64], Rule), CreateEntry("two", new byte[64], Rule));
+        (one.OrganizationId, two.OrganizationId) = ("o", "o");
+        var withoutFields = new Cipher { OrganizationId = "o" };
+
+        Assert.Equal("1 entry with custom fields belongs to an organization. AutoType cannot read it.", Read(one, withoutFields).Notice);
+        Assert.Equal("2 entries with custom fields belong to an organization. AutoType cannot read them.", Read(one, two).Notice);
+    }
+
     private static VaultRules Read(params Cipher[] entries)
     {
         return VaultRules.Read(new SyncResponse { Ciphers = entries }, AccountKey, NullLogger.Instance);
