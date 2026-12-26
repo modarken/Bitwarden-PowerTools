@@ -153,7 +153,7 @@ public class HotkeyTests
     [Fact]
     public async Task PickOnceThenItKnows()
     {
-        var entry = $$"""{"Id":"1","Type":1,"Name":"{{Encrypt("Harbour")}}","Login":{"Username":"{{Encrypt("a")}}","Password":"{{Encrypt("b")}}"}}""";
+        var entry = $$$"""{"Id":"1","Type":1,"Name":"{{{Encrypt("Harbour")}}}","Login":{"Username":"{{{Encrypt("a")}}}","Password":"{{{Encrypt("b")}}}"}}""";
         using var server = CreateServer($$"""{"ciphers":[{{entry}}]}""");
         var state = new StateController<AutoTypeConfigurationStates>();
         state.SetState(AutoTypeConfigurationStates.Configured);

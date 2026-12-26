@@ -863,7 +863,7 @@ public class BitwardenService : WPFBackgroundService
     public MasterPasswordFacts? GetMasterPasswordFacts()
     {
         return _bitwardenClientConfiguration is { email: { } email, last_known_kdf: 0, last_known_kdf_iterations: { } iterations }
-            && SyncResponse?.Profile?.Key is { } protectedKey
+            && _session.SyncResponse?.Profile?.Key is { } protectedKey
             && GetEncryptionKey() is { } key
                 ? new MasterPasswordFacts(email, iterations, protectedKey, key)
                 : null;

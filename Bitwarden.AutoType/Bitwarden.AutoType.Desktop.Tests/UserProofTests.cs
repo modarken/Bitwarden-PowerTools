@@ -23,7 +23,7 @@ public class UserProofTests
     private static readonly ProofRequest Marked = new("Warehouse stock, manager", "stockctl", "Stock Control 12", IsMarked: true);
 
     private readonly FakeTimeProvider _clock = new();
-    private readonly Log _log = new();
+    private readonly LogRecorder _log = new();
     private readonly Calls _calls = new();
     private readonly Screen _screen = new();
     private readonly UserProof _proof;
@@ -307,7 +307,7 @@ public class UserProofTests
         }
     }
 
-    private sealed class Log : ILogger
+    private sealed class LogRecorder : ILogger
     {
         public List<string> Lines { get; } = [];
 
