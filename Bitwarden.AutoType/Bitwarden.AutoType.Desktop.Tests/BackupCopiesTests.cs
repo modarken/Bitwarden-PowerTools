@@ -118,12 +118,12 @@ public sealed class BackupCopiesTests : IDisposable
         var old = Path.Combine(_folder, "Bitwarden.AbCdEfGh12345678");
         Write(Path.Combine(old, "Backups"), "backup-1.bwbackup", "one");
         Write(Path.Combine(old, "Backups"), "notes.txt", "of the user");
-        Write(Path.Combine(old, "my own", "vault"), "backup-3.bwbackup", "three");
+        Write(Path.Combine(old, "my own", "vault"), "renamed.bwbackup", "three");
         Write(Path.Combine(old, "my own", "vault"), "backup-3.json", "readable");
         Write(Path.Combine(old, "current"), "program.dll", "program");
         Write(Path.Combine(_folder, "Bitwarden.Another", "Backups"), "backup-2.bwbackup", "of another program");
         Save();
-        Assert.Equal(["backup-1.bwbackup: one", "backup-3.bwbackup: three", "backup-3.json: readable", "notes.txt: of the user"], Read(_here));
+        Assert.Equal(["backup-1.bwbackup: one", "backup-3.json: readable", "notes.txt: of the user", "renamed.bwbackup: three"], Read(_here));
         Assert.False(Directory.Exists(_to));
         Save();
         Assert.Equal(4, Read(_here).Length);
@@ -132,7 +132,7 @@ public sealed class BackupCopiesTests : IDisposable
         var result = Create();
         Assert.Equal((2, false, true, 2), Say(result));
         Assert.Equal((true, 0), (result.AreAllThere, result.Lost.Count));
-        Assert.Equal(["backup-1.bwbackup: one", "backup-3.bwbackup: three"], Read(_to));
+        Assert.Equal(["backup-1.bwbackup: one", "renamed.bwbackup: three"], Read(_to));
 
         BackupCopies.SaveFromOldInstallation(Path.Combine(_folder, "not there"), _here, TimeSpan.Zero);
     }
