@@ -42,6 +42,7 @@ public partial class SettingsControlViewModel
     [ObservableProperty]
     private bool _isTrustedCertificateVisible;
 
+    private readonly object _questionLock = new();
     private ServerQuestion? _openQuestion;
     private ServerQuestion? _signInQuestion;
     private ServerQuestion? _declinedQuestion;
@@ -167,22 +168,45 @@ public partial class SettingsControlViewModel
         IsTrustedCertificateVisible = TrustedCertificateText is not null;
     }
 
+    /// <summary>
+    /// A question that is shown stays until it is answered, whatever a later attempt meets, so that the answer is about
+    /// what the user has read. Only a connection that works makes it pointless.
+    /// </summary>
     private void ShowQuestion(ServerQuestion? question)
     {
-        _openQuestion = question == _declinedQuestion ? null : question;
-        Question = _openQuestion is null ? null : ServerQuestionText.Describe(_openQuestion, DateTimeOffset.Now);
-        IsQuestionVisible = Question is not null;
+        lock (_questionLock)
+        {
+            if (_openQuestion is not null && (SyncStatus.State != SyncState.Connected || _signInQuestion is not null))
+            {
+                return;
+            }
+
+            _openQuestion = question == _declinedQuestion ? null : question;
+            Question = _openQuestion is null ? null : ServerQuestionText.Describe(_openQuestion, DateTimeOffset.Now);
+            IsQuestionVisible = Question is not null;
+        }
+    }
+
+    /// <summary>Takes the question away, because it was answered or the account changed.</summary>
+    private ServerQuestion? TakeQuestion()
+    {
+        lock (_questionLock)
+        {
+            var question = _openQuestion;
+            _openQuestion = null;
+            _signInQuestion = null;
+            return question;
+        }
     }
 
     [RelayCommand]
     public void AcceptQuestion()
     {
-        if (_openQuestion is not { } question || _bitwardenService is null)
+        if (_bitwardenService is null || TakeQuestion() is not { } question)
         {
             return;
         }
 
-        _signInQuestion = null;
         _declinedQuestion = null;
         _authorizationFailure = AuthorizationInputMode == AuthorizationInputMode.None
             ? null
@@ -196,8 +220,7 @@ public partial class SettingsControlViewModel
     [RelayCommand]
     public void DeclineQuestion()
     {
-        _declinedQuestion = _openQuestion;
-        _signInQuestion = null;
+        _declinedQuestion = TakeQuestion();
         ClearEphemeralAuthorizationInputs();
         RefreshAuthorizationState();
     }
@@ -250,7 +273,7 @@ public partial class SettingsControlViewModel
         }
 
         _authorizationFailure = null;
-        _signInQuestion = null;
+        TakeQuestion();
         _declinedQuestion = null;
         BaseAddress = BaseAddress?.Trim();
         Email = Email?.Trim();
@@ -283,7 +306,12 @@ public partial class SettingsControlViewModel
     {
         AuthorizationInputMode = AuthorizationInputMode.None;
         _authorizationFailure = null;
-        _signInQuestion = null;
+        if (SyncStatus.Question is null)
+        {
+            // Without this sign-in there is nothing to decide. Otherwise the saved one still waits for the answer.
+            TakeQuestion();
+        }
+
         ClearEphemeralAuthorizationInputs();
         RefreshAuthorizationState();
     }
@@ -368,7 +396,7 @@ public partial class SettingsControlViewModel
 
         AuthorizationInputMode = AuthorizationInputMode.None;
         _authorizationFailure = null;
-        _signInQuestion = null;
+        TakeQuestion();
         ClearEphemeralAuthorizationInputs();
         RefreshAuthorizationState();
     }

@@ -390,6 +390,57 @@ public sealed class ServerTrustTests : IDisposable
     }
 
     [Fact]
+    public async Task ShownQuestionStaysUntilItIsAnswered()
+    {
+        var shown = LoopbackServer.CreateCertificate();
+        var server = StartServer(shown);
+        var configuration = CreateConfiguration(server);
+        var service = CreateService(configuration);
+        var settings = CreateSettings(configuration, service);
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+        var question = settings.Question;
+        Assert.NotNull(question);
+
+        // Both the next attempts and a sign-in meet another certificate while the user compares the first one.
+        server.Certificate = LoopbackServer.CreateCertificate();
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+        Assert.Same(question, settings.Question);
+        settings.BeginPasswordAuthorization();
+        settings.MasterPassword = Password;
+        await settings.CompleteAuthorization();
+        Assert.Same(question, settings.Question);
+        settings.CancelAuthorizationInput();
+        Assert.Same(question, settings.Question);
+
+        settings.AcceptQuestion();
+
+        Assert.Equal(shown.GetCertHashString(HashAlgorithmName.SHA256), configuration.trusted_certificate_sha256);
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+        Assert.StartsWith("The certificate of your server has changed", settings.Question!.Title);
+        Assert.Empty(server.Requests);
+
+        server.Certificate = shown;
+        await service.SyncNowAsync();
+        Assert.False(settings.IsQuestionVisible);
+    }
+
+    [Fact]
+    public void QuestionGoesWithTheAccountItIsAbout()
+    {
+        var configuration = CreateConfiguration("http://vault.example.test");
+        var settings = CreateSettings(configuration, CreateService(configuration));
+        Assert.Contains("vault.example.test:80", settings.Question!.Text);
+
+        settings.BaseAddress = "http://other.example.test";
+        settings.SaveSettings();
+        Assert.Contains("other.example.test:80", settings.Question!.Text);
+
+        settings.BaseAddress = "https://other.example.test";
+        settings.SaveSettings();
+        Assert.Null(settings.Question);
+    }
+
+    [Fact]
     public void SettingsAskAboutHttpAsSoonAsTheAddressIsSaved()
     {
         var configuration = new BitwardenClientConfiguration();
