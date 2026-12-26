@@ -495,7 +495,7 @@ public sealed class ServerTrustTests : IDisposable
         await service.SyncNowAsync();
 
         Assert.Equal(SyncState.Connected, service.Status.State);
-        Assert.Equal(("key", "REFRESH", known), (configuration.encryption_key, configuration.refresh_token, configuration.last_known_kdf_iterations));
+        Assert.Equal(("key", "NEW", known), (configuration.encryption_key, configuration.refresh_token, configuration.last_known_kdf_iterations));
     }
 
     [Fact]
@@ -572,7 +572,7 @@ public sealed class ServerTrustTests : IDisposable
         CreateSettings(configuration, service).SaveSettings();
         await service.SyncNowAsync();
 
-        Assert.Equal((server.Address, Email, "REFRESH"), (configuration.base_address, configuration.email, configuration.refresh_token));
+        Assert.Equal((server.Address, Email, "NEW"), (configuration.base_address, configuration.email, configuration.refresh_token));
         Assert.Equal(SyncState.Connected, service.Status.State);
     }
 

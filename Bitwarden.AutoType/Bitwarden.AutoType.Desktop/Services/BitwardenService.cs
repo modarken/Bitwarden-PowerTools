@@ -74,6 +74,10 @@ public class BitwardenService : WPFBackgroundService
     private sealed class Session
     {
         public TokenResponse? AccessToken { get; set; }
+
+        /// <summary>The newest one from the server. It takes the place of the one this sign-in started with.</summary>
+        public string? RefreshToken { get; set; }
+
         public SyncResponse? SyncResponse { get; set; }
         public DateTimeOffset? RevisionDate { get; set; }
     }
@@ -288,10 +292,11 @@ public class BitwardenService : WPFBackgroundService
         if (session.AccessToken is null)
         {
             // A device that was authorized with a password has a refresh token, otherwise it has an API key.
-            var accessToken = !string.IsNullOrEmpty(signIn.RefreshToken)
+            var refreshToken = session.RefreshToken ?? signIn.RefreshToken;
+            var accessToken = !string.IsNullOrEmpty(refreshToken)
                 ? await BitwardenProtocol.PostAccessTokenFromRefreshToken(
                     signIn.Server,
-                    signIn.RefreshToken,
+                    refreshToken,
                     signIn.DeviceName,
                     signIn.DeviceIdentifier)
                     .ConfigureAwait(false)
@@ -309,9 +314,28 @@ public class BitwardenService : WPFBackgroundService
             }
 
             session.AccessToken = accessToken;
+            if (!string.IsNullOrEmpty(refreshToken) && !string.IsNullOrEmpty(accessToken.refresh_token) && accessToken.refresh_token != refreshToken)
+            {
+                KeepRefreshToken(session, refreshToken, accessToken.refresh_token);
+            }
         }
 
         return session.AccessToken.access_token!;
+    }
+
+    /// <summary>The old token ends after some time, so without the new one the device would have to be authorized again.</summary>
+    private void KeepRefreshToken(Session session, string oldToken, string newToken)
+    {
+        session.RefreshToken = newToken;
+        lock (_accountLock)
+        {
+            // The user may have signed in again or out while the server answered.
+            if (ReferenceEquals(session, _session) && _bitwardenClientConfiguration.refresh_token == oldToken)
+            {
+                _bitwardenClientConfiguration.refresh_token = newToken;
+                _save(_bitwardenClientConfiguration);
+            }
+        }
     }
 
     /// <summary>The stored sign-in together with the one server it is for, read once for a whole sync.</summary>

@@ -1,6 +1,8 @@
 using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Text;
+using System.Text.Json;
+using System.Web;
 using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.AutoType.Desktop.Services;
@@ -176,6 +178,59 @@ public sealed class BitwardenServiceSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task RenewedRefreshTokenIsUsedNextTimeAndAfterARestart()
+    {
+        _configuration.refresh_token = "REFRESH-1";
+        string? file = null;
+        using var service = CreateService(_configuration, c => file = JsonSerializer.Serialize(c, HostBuilderExtensions.SerializerOptions));
+
+        // The access token is withdrawn at once, so the same sync renews it twice.
+        _replies[Token] = new Reply(200, CreateToken("REFRESH-2"));
+        _replies[RevisionDate] = new Reply(401, "");
+        await Assert.ThrowsAsync<BitwardenRequestException>(() => service.SyncNowAsync());
+        Assert.Equal(["REFRESH-1", "REFRESH-2"], SentRefreshTokens());
+
+        Assert.DoesNotContain("REFRESH", file);
+
+        _replies[RevisionDate] = new Reply(200, "1767268800000");
+        using var afterRestart = CreateService(JsonSerializer.Deserialize<BitwardenClientConfiguration>(file!, HostBuilderExtensions.SerializerOptions)!, _ => { });
+        await afterRestart.SyncNowAsync();
+        Assert.Equal(["REFRESH-1", "REFRESH-2", "REFRESH-2"], SentRefreshTokens());
+    }
+
+    [Fact]
+    public async Task AnswerWithoutARefreshTokenKeepsTheOldOne()
+    {
+        _configuration.refresh_token = "REFRESH-1";
+
+        await _service.SyncNowAsync();
+
+        Assert.Equal("REFRESH-1", _configuration.refresh_token);
+    }
+
+    [Fact]
+    public async Task RenewedRefreshTokenOfAnEarlierSignInIsNotStored()
+    {
+        _configuration.refresh_token = "REFRESH-1";
+        _server.Answer = r =>
+        {
+            if (r.Path == Token)
+            {
+                // The user clears the authorization while the server answers.
+                _service.ClearStoredAuthorization(clearApiCredentials: true);
+                return new Reply(200, CreateToken("REFRESH-2"));
+            }
+
+            return _replies[r.Path];
+        };
+
+        await Record.ExceptionAsync(() => _service.SyncNowAsync());
+
+        Assert.Equal(1, _server.CountOf(Token));
+        Assert.True(string.IsNullOrEmpty(_configuration.refresh_token));
+    }
+
+    [Fact]
     public async Task AccountThatMovedToV2AfterTheSignInIsNotRead()
     {
         _replies[Sync] = new Reply(200, """{"ciphers":[],"profile":{"privateKey":"7.new-format"}}""");
@@ -255,6 +310,18 @@ public sealed class BitwardenServiceSyncTests : IDisposable
         await WaitUntil(() => _server.CountOf(RevisionDate) == 2);
     }
 
+    private BitwardenService CreateService(BitwardenClientConfiguration configuration, Action<BitwardenClientConfiguration> save)
+    {
+        var state = new StateController<AutoTypeConfigurationStates>();
+        state.SetState(AutoTypeConfigurationStates.Configured);
+        return new BitwardenService(_logger, configuration, save, state, _clock);
+    }
+
+    private string[] SentRefreshTokens()
+    {
+        return [.. _server.Requests.Where(r => r.Path == Token).Select(r => HttpUtility.ParseQueryString(r.Body)["refresh_token"] ?? "")];
+    }
+
     private async Task AdvanceInSteps(TimeSpan time)
     {
         for (var passed = TimeSpan.Zero; passed < time; passed += TimeSpan.FromSeconds(30))
@@ -266,12 +333,12 @@ public sealed class BitwardenServiceSyncTests : IDisposable
         await Task.Delay(50);
     }
 
-    private static string CreateToken()
+    private static string CreateToken(string? refreshToken = null)
     {
         var expires = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
         var parts = new[] { """{"alg":"none"}""", $$"""{"exp":{{expires}}}""", "signature" };
         var token = string.Join('.', parts.Select(p => Base64Url.EncodeToString(Encoding.UTF8.GetBytes(p))));
-        return $$"""{"access_token":"{{token}}","expires_in":7200,"token_type":"Bearer"}""";
+        return $$"""{"access_token":"{{token}}","refresh_token":"{{refreshToken}}","expires_in":7200,"token_type":"Bearer"}""";
     }
 
     private static async Task WaitUntil(Func<bool> condition)
