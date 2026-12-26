@@ -859,6 +859,16 @@ public class BitwardenService : WPFBackgroundService
         return encryption_key;
     }
 
+    /// <summary>For asking the user again who they are. Null when a part is missing; then nobody can be asked.</summary>
+    public MasterPasswordFacts? GetMasterPasswordFacts()
+    {
+        return _bitwardenClientConfiguration is { email: { } email, last_known_kdf: 0, last_known_kdf_iterations: { } iterations }
+            && SyncResponse?.Profile?.Key is { } protectedKey
+            && GetEncryptionKey() is { } key
+                ? new MasterPasswordFacts(email, iterations, protectedKey, key)
+                : null;
+    }
+
     public override void Dispose()
     {
         _state.StateChanged -= OnConfigurationStateChanged;
