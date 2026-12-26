@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Bitwarden.AutoType.Desktop.Models;
 using Bitwarden.AutoType.Desktop.Services;
 using Bitwarden.AutoType.Desktop.Views;
 using Bitwarden.AutoType.Desktop.Windows;
@@ -338,6 +339,41 @@ public class NoteTests
         foreach (var (name, note) in drawn)
         {
             Ui.Draw($"note-{name}", () => new NoteView(note));
+        }
+    }
+
+    /// <summary>A program with administrator rights, and the first two times in a new program.</summary>
+    [Fact]
+    public void PicturesOfTheReadme()
+    {
+        Press();
+        var admin = _screen.Open!;
+        Ui.Draw("scene-admin", () => Scene.Create("Server Console (Administrator)", "Connect as another user", cover: new NoteView(admin)));
+
+        _hotkeyNotes.Show(new HotkeyResult(HotkeyOutcome.Typed, Window, "Harbour VPN") { NewPlace = Place.Create(@"C:\Apps\harbourvpn.exe", "Main"), LoginId = "1" });
+        var remembered = _screen.Open!;
+        const string Headline = "Sign in to Harbour VPN";
+        const string User = "k.lindqvist";
+        var password = new string('•', 14);
+        PickerRow Row(string name, string user) => new(new LoginInfo(name, name, user), LoginOrigin.Guess, "{USERNAME}{TAB}{PASSWORD}", IsFirstTime: true);
+        var request = new PickerRequest("Harbour VPN", "harbourvpn", [], [Row("Harbour VPN", User), Row("Harbour Street Books, till", "till-02")], []) { SearchedWords = "all 214 logins" };
+        string[] hotkey = ["Ctrl", "Alt", "A"];
+
+        Func<FrameworkElement>[] frames =
+        [
+            () => Scene.Create("Harbour VPN", Headline, caption: "Click into the user name field"),
+            () => Scene.Create("Harbour VPN", Headline, keys: hotkey, caption: "Press the hotkey"),
+            () => Scene.Create("Harbour VPN", Headline, cover: new PickerView(new PickerViewModel(request, _clock)), caption: "Pick the login"),
+            () => Scene.Create("Harbour VPN", Headline, cover: new PickerView(new PickerViewModel(request, _clock)), keys: ["Enter"]),
+            () => Scene.Create("Harbour VPN", Headline, caption: "Windows asks for your PIN or fingerprint, because this program is new"),
+            () => Scene.Create("Harbour VPN", Headline, User, password, note: new NoteView(remembered), caption: "Typed. The first time you press Enter yourself"),
+            () => Scene.Create("Harbour VPN", Headline, caption: "The next time"),
+            () => Scene.Create("Harbour VPN", Headline, keys: hotkey, caption: "Press the hotkey"),
+            () => Scene.Create("Harbour VPN", Headline, User, password, keys: ["Enter"], caption: "Typed at once, with Enter"),
+        ];
+        for (var i = 0; i < frames.Length; i++)
+        {
+            Ui.Draw($"scene-demo-{i + 1}", frames[i], scale: 1);
         }
     }
 

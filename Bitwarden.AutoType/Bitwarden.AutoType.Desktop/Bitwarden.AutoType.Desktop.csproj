@@ -13,12 +13,15 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- The advice is for Windows Forms apps. This is a WPF app, which takes its DPI setting from the manifest. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- A weak point that becomes known in a package later must not stop the build of an old version. -->
+    <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <!-- Windows shows this name, for example when it asks for administrator rights. It is the one in AppName.cs. -->
     <AssemblyTitle>VaultHand</AssemblyTitle>
-    <Version>1.4.2</Version>
-    <AssemblyVersion>1.4.2.0</AssemblyVersion>
-    <FileVersion>1.4.2.0</FileVersion>
-    <InformationalVersion>1.4.2</InformationalVersion>
+    <Version>1.5.0</Version>
+    <AssemblyVersion>1.5.0.0</AssemblyVersion>
+    <FileVersion>1.5.0.0</FileVersion>
+    <InformationalVersion>1.5.0</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Bitwarden.AutoType.ico" />

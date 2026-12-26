@@ -52,11 +52,7 @@ public sealed class RulesTests
 
     private ShellViewModel CreateShell(RulesViewModel rules)
     {
-        var shell = new ShellViewModel(_state,
-        [
-            new(PageKind.Home, "Home", IconKind.Home, null, new HomeViewModel(_state, _ => { }, () => new UpdateStatus(UpdateState.UpToDate), () => true, _ => { })),
-            new(PageKind.Rules, "Rules", IconKind.Target, null, rules),
-        ]);
+        var shell = ShellTests.CreateShell(_state, null, (PageKind.Rules, rules));
         shell.Go(PageKind.Rules);
         return shell;
     }
@@ -123,6 +119,17 @@ public sealed class RulesTests
 
             return new ShellView(CreateShell(rules));
         }, isSmall ? 760 : 960, isSmall ? 448 : 612);
+    }
+
+    /// <summary>The same rule as in the picture "maker-exceptions", where the user puts it.</summary>
+    [Fact]
+    public void PictureOfTheFieldInTheVault()
+    {
+        var maker = CreateMaker();
+        maker.Pick(Ledger);
+        maker.Excludes[0].Pattern = "Report";
+        maker.Sequence = "{USERNAME}{TAB}{PASSWORD}{TAB}{TOTP}{ENTER}";
+        Ui.Draw("scene-field", () => Scene.CreateField(RuleMakerViewModel.FieldName, maker.Value));
     }
 
     [Fact]

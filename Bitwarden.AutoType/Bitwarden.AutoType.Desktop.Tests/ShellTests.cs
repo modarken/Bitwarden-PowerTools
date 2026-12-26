@@ -86,17 +86,22 @@ public sealed class ShellTests
 
     private LoginsViewModel CreateLogins(string? notice = null) => new(_state, _run.Add, () => _vault, _places, _settings, _ => _saves++, _rules.Add, notice);
 
-    private ShellViewModel CreateShell(HomeViewModel? home = null, LoginsViewModel? logins = null)
+    private ShellViewModel CreateShell(HomeViewModel? home = null, LoginsViewModel? logins = null) =>
+        CreateShell(_state, home ?? CreateHome(), (PageKind.Logins, logins ?? CreateLogins()));
+
+    /// <summary>The window with the whole menu. The pages that are not given show Home.</summary>
+    internal static ShellViewModel CreateShell(AppState state, HomeViewModel? home, params (PageKind Kind, PageViewModel Content)[] pages)
     {
-        PageViewModel empty = CreateLogins();
-        return new ShellViewModel(_state,
+        home ??= new HomeViewModel(state, _ => { }, () => new UpdateStatus(UpdateState.UpToDate), () => true, _ => { });
+        PageViewModel Get(PageKind kind) => pages.FirstOrDefault(page => page.Kind == kind).Content ?? home;
+        return new ShellViewModel(state,
         [
-            new(PageKind.Home, "Home", IconKind.Home, null, home ?? CreateHome()),
-            new(PageKind.Logins, "Logins", IconKind.List, "Logins", logins ?? CreateLogins()),
-            new(PageKind.Account, "Account", IconKind.User, "Account", empty),
-            new(PageKind.Hotkey, "Hotkey", IconKind.Key, "Hotkey", empty),
-            new(PageKind.Rules, "Rules", IconKind.Target, "Rules", empty),
-            new(PageKind.About, "About and updates", IconKind.Info, "About and updates", empty),
+            new(PageKind.Home, "Home", IconKind.Home, null, home),
+            new(PageKind.Logins, "Logins", IconKind.List, "Logins", Get(PageKind.Logins)),
+            new(PageKind.Account, "Account", IconKind.User, null, Get(PageKind.Account)),
+            new(PageKind.Hotkey, "Hotkey", IconKind.Key, "Hotkey", Get(PageKind.Hotkey)),
+            new(PageKind.Rules, "Rules", IconKind.Target, null, Get(PageKind.Rules)),
+            new(PageKind.About, "About and updates", IconKind.Info, "About and updates", Get(PageKind.About)),
         ]);
     }
 

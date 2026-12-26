@@ -30,11 +30,7 @@ public sealed partial class ServerTrustTests
 
     private ShellView CreateShell(AccountViewModel account)
     {
-        var shell = new ShellViewModel(account.State,
-        [
-            new(PageKind.Home, "Home", IconKind.Home, null, new HomeViewModel(account.State, _ => { }, () => new UpdateStatus(UpdateState.UpToDate), () => true, _ => { })),
-            new(PageKind.Account, "Account", IconKind.User, null, account),
-        ]);
+        var shell = ShellTests.CreateShell(account.State, null, (PageKind.Account, account));
         shell.Go(PageKind.Account);
         shell.Question = _asked.LastOrDefault();
         return new ShellView(shell);

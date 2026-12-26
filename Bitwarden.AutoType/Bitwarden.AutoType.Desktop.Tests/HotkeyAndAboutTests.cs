@@ -49,13 +49,9 @@ public sealed class HotkeyAndAboutTests
         return (new AboutViewModel(_state, _ => { }, updates, _opened.Add, () => _restarts++), updates);
     }
 
-    private ShellViewModel CreateShell(PageKind kind, string title, PageViewModel page)
+    private ShellViewModel CreateShell(PageKind kind, PageViewModel page)
     {
-        var shell = new ShellViewModel(_state,
-        [
-            new(PageKind.Home, "Home", IconKind.Home, null, new HomeViewModel(_state, _ => { }, () => new UpdateStatus(UpdateState.UpToDate), () => true, _ => { })),
-            new(kind, title, IconKind.Info, title, page),
-        ]);
+        var shell = ShellTests.CreateShell(_state, null, (kind, page));
         shell.Go(kind);
         return shell;
     }
@@ -84,7 +80,7 @@ public sealed class HotkeyAndAboutTests
                 }
             }
 
-            return new ShellView(CreateShell(PageKind.Hotkey, "Hotkey", hotkey));
+            return new ShellView(CreateShell(PageKind.Hotkey, hotkey));
         }, isSmall ? 760 : 960, isSmall ? 448 : 612);
     }
 
@@ -201,7 +197,7 @@ public sealed class HotkeyAndAboutTests
                 about.InstallCommand.Execute(null);
             }
 
-            return new ShellView(CreateShell(PageKind.About, "About and updates", about));
+            return new ShellView(CreateShell(PageKind.About, about));
         }, 960, 612);
     }
 
@@ -231,7 +227,7 @@ public sealed class HotkeyAndAboutTests
     {
         Ui.Run(() =>
         {
-            var shell = CreateShell(PageKind.Hotkey, "Hotkey", CreateHotkey());
+            var shell = CreateShell(PageKind.Hotkey, CreateHotkey());
             var done = 0;
             using var shown = new ShellTests.Shown(new ShellView(shell), 960, 612);
             shell.Question = new ConfirmQuestion("Sign out?", "Text", "Sign out", () => done++);

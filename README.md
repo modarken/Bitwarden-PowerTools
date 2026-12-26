@@ -1,562 +1,221 @@
-# Bitwarden AutoType for Windows
+# VaultHand
 
-> **Platform:** Windows 10 / Windows 11 Only
+VaultHand types the logins of your Bitwarden vault into other Windows programs. Click into the user name field, press a hotkey, pick the login. The next time VaultHand knows it.
 
-A powerful desktop application that brings KeePass-style auto-type functionality to Bitwarden on Windows. Automatically fill credentials into any application using customizable keyboard shortcuts and intelligent window detection.
+![VaultHand types a login into a program](.github/images/autotype-demo.gif)
 
-![Auto-Type in Action](.github/images/autotype-demo.gif)
+VaultHand works with Bitwarden and Vaultwarden, but it is not made or supported by Bitwarden, Inc. Up to version 1.4.1 its name was Bitwarden AutoType.
 
-![Main Application Screenshot](.github/images/main-window.png)
+## What it does
 
-## ✨ Features
+- **No setup for each login.** Pick a login once in a program, and VaultHand remembers it for that program.
+- **All logins are one search away.** The list after the hotkey searches your whole vault.
+- **Pieces.** Type only the user name, the password, the one-time code or another field, for sign-ins on several pages.
+- **Rules** for special cases: another order of keys, a certain window, or the same on all your PCs.
+- **Works with Bitwarden and Vaultwarden**, in the cloud or on your own server.
+- **Says what is wrong.** The page Home and the icon at the clock show whether the sign-in, the logins and the hotkey work.
 
-- 🔐 **Auto-Type**: Automatically fill credentials using customizable keyboard sequences
-- 🎯 **Smart Window Targeting**: Match by window title, process name, or class name with regex support
-- 🔢 **TOTP Support**: Generate and auto-type time-based one-time passwords
-- 🛡️ **Smart Elevation**: Runs without admin by default, auto-detects when elevation is needed (RDP, UAC)
-- 💾 **Encrypted Backups**: Scheduled vault backups with AES-256-GCM encryption
-- 🔄 **Updates**: Update from the tray menu with **Check for Updates...** (the app does not check by itself)
-- 📌 **System Tray**: Runs in background with quick actions, live status, and a customizable hotkey trigger
+## What you need
 
----
+- Windows 10 (version 1809 or later) or Windows 11
+- An account at bitwarden.com or on your own server
 
-## 📋 System Requirements
+VaultHand cannot read accounts with Bitwarden's newer "V2" encryption, accounts that use Argon2id as the key setting, and logins of an organization.
 
-| Requirement | Details |
-|------------|---------|
-| **Operating System** | Windows 10 (1809+) or Windows 11 |
-| **Runtime** | .NET 11.0 Runtime (included in installer) |
-| **Bitwarden Account** | Cloud (bitwarden.com) or self-hosted instance |
-| **Disk Space** | ~50 MB |
-| **Permissions** | User-level (admin not required for most use cases) |
+## Install
 
----
+1. Download `VaultHand-Setup.exe` from the [releases](https://github.com/modarken/Bitwarden-PowerTools/releases).
+2. Run it. It installs for your Windows user only and needs no administrator rights.
 
-## 📥 Installation
+VaultHand starts with Windows and stays at the clock. A click on its icon opens the window.
 
-### Step 1: Download the Installer
+![The page Home](.github/images/main-window.png)
 
-1. Go to the [Releases](https://github.com/modarken/Bitwarden-PowerTools/releases) page
-2. Download the latest `Bitwarden.AutoType-win-Setup.exe`
+## Sign in
 
-### Step 2: Run the Installer
+Open the page **Account**.
 
-1. Double-click `Bitwarden.AutoType-win-Setup.exe`
-2. Click **Yes** if Windows User Account Control prompts you
-3. Follow the installation wizard
+1. Enter the address of your server, for example `https://vault.bitwarden.com`, and your email.
+2. Choose how to sign in:
+   - **Personal API key** (you find it in your web vault under Settings, Security, Keys), together with your master password. This also works with every kind of two-step login.
+   - **Master password**, with the code from your authenticator app if your account asks for one.
+3. Choose **Sign in**.
 
-### Step 3: Launch the Application
+The master password is used once and is not saved.
 
-The application will start automatically after installation and appear in your system tray.
+## Type a login
 
----
+1. Click into the user name field of a program.
+2. Press **Ctrl + Alt + A**. You can choose another hotkey on the page **Hotkey**.
+3. Pick a login from the list, with its number or the arrow keys and Enter. Type a few letters to search.
 
-## 🚀 Quick Start Guide
+The first time in a program, VaultHand does not press Enter at the end, so that you can look at the fields first. After that the same window gets the login at once, with Enter. You can change both for each program on the page **Logins**, and forget a program there.
 
-### First-Time Setup
+The list always comes in browsers, terminals and remote desktops, because there the title of a window proves nothing.
 
-#### 1. Open Settings
+![The page Logins](.github/images/logins.png)
 
-Right-click the system tray icon and select **Open Settings**.
+### Only a piece
 
-The tray menu also gives you direct access to:
+These keys work in the list, for the login that is marked:
 
-- **Enable Auto-Type** / **Disable Auto-Type**
-- **Sync Now**
-- **Backup** actions and backup status
-- **Last sync**, **last backup**, and **last issue** status lines
+| Key | Types |
+|---|---|
+| Enter | What VaultHand proposes for this login |
+| Ctrl + Enter | All: user name, Tab, password |
+| Ctrl + U | The user name |
+| Ctrl + P | The password |
+| Ctrl + T | The one-time code |
 
-![Settings Menu](.github/images/tray-menu.png)
+**More** has the other fields of the login, and the previous password if there is one. When you typed the user name, the next press within two minutes proposes the password, and then the code.
 
-#### 2. Configure Bitwarden Connection
+### While it types
 
-In the Settings window:
+VaultHand types into the window that was in front when you pressed the hotkey, and into no other. It stops when another window comes to the front, when you press a key or a mouse button, or when the title of the window changes before the first key.
 
-1. **Server URL**: Enter your Bitwarden server URL
-   - Cloud: `https://vault.bitwarden.com`
-   - Self-hosted: Your server address (e.g., `https://bitwarden.mycompany.com`)
+### Programs that run as administrator
 
-2. **Email**: Your Bitwarden account email
+Windows lets no program type into one that has more rights. VaultHand then shows a note with **Restart as administrator**. Windows asks you, and after the restart you press the hotkey again. VaultHand keeps these rights until it ends. It cannot type into the question of Windows for administrator rights itself.
 
-3. Click **Save Settings**
+![The note over a window with administrator rights](.github/images/admin-window.png)
 
-4. In **Authorization State**, choose one authorization path:
-    - **Authorize With API Key**
-       - Log in to your Bitwarden web vault
-       - Go to **Settings** → **Security** → **Keys**
-       - Copy **Client ID** and **Client Secret**
-       - Enter them together with your **Master Password** in the app
-    - **Authorize With Password**
-       - Enter your **Master Password** directly
-       - Enter **TOTP** only when your account requires it
+## The two questions
 
-5. Click **Confirm Authorization**
+- **A login that is new in a program:** Windows asks for your PIN or fingerprint before the login is typed there for the first time. Without Windows Hello, VaultHand asks for the master password. A login with a rule for this window does not ask, and neither does one that names the path of the program (see below).
+- **A login with "Master password re-prompt" in Bitwarden:** VaultHand asks for the master password, also when a rule names the login. Presses that follow each other within two minutes in the same program do not ask again.
 
-The app now separates:
+They stop somebody who sits at your unlocked PC. They do not stop malicious software that already runs under your Windows account.
 
-- saved account settings
-- stored authorization state
-- one-time authorization input
+## Programs from Bitwarden's own app
 
-A changed server address or email counts only after **Save Settings**, and then the app asks you to authorize again.
+Bitwarden's desktop app can write a program into the address list of a login. VaultHand reads these marks:
 
-#### 3. Configure Hotkey (Optional)
+| Address | Fits |
+|---|---|
+| `desktopapp://…` | The program at that path |
+| `apptitle://Ledger` | A window with "Ledger" in its title. The list comes until you have picked the login there once |
 
-1. In Settings, go to the **Hotkey** section
-2. Set your preferred keyboard shortcut (default: `Ctrl+Shift+A`)
-3. Click **Save**
+## Rules
 
----
+You do not need a rule to type a login. Make one for another order of keys, for a certain window of a program, or to have the same on all your PCs.
 
-## 📖 How to Use
+1. Open the page **Rules** and choose **Make a rule**.
+2. Drag the target onto the sign-in window.
+3. Choose what to type.
+4. Copy the name and the value, and add them to the login in your vault as a text field.
 
-### Basic Auto-Type
+![The rule maker](.github/images/target-finder-detected-window.png)
 
-#### Step 1: Configure Auto-Type for a Bitwarden Entry
+The field has the name `AutoType:Custom`. A login can have several fields with this name, one for each window.
 
-1. Open your Bitwarden web vault or desktop app
-2. Select the entry you want to configure (e.g., "Gmail")
-3. Scroll to **Custom Fields**
-4. Click **+ New Custom Field**
-5. Set:
-   - **Name**: `AutoType:Custom`
-   - **Type**: Text
-   - **Value**: JSON configuration (see below)
-
-![Custom Field in Bitwarden](.github/images/bitwarden-custom-field.png)
-
-#### Step 2: Configure the Auto-Type Sequence
-
-Paste this JSON into the **Value** field (customize as needed):
+![The field in the vault](.github/images/bitwarden-custom-field.png)
 
 ```json
 {
-   "Title": "^.*Gmail.*$",
-   "Process": "^chrome$",
-  "Sequence": "{USERNAME}{TAB}{PASSWORD}{ENTER}"
+  "Title": "^Ledger\\ Desk\\ 8\\ -\\ Sign\\ in$",
+  "Process": "^ledgerdesk$",
+  "ExcludeTitle": "Report",
+  "Sequence": "{USERNAME}{TAB}{PASSWORD}{TAB}{TOTP}{ENTER}"
 }
 ```
 
-**Explanation:**
-- **Title / Process / Class**: Optional regex matchers for the current window. If you provide more than one, they must all match.
-- **ExcludeTitle / ExcludeProcess / ExcludeClass**: Optional regex filters that block a rule even when the include matchers pass.
-- **Sequence**: What to type (see [Keyboard Sequences](#keyboard-sequences) below)
+![The same rule in the rule maker](.github/images/target-composer.png)
 
-![Target Finder and Rule Composer](.github/images/target-finder-detected-window.png)
+- `Title`, `Process` and `Class` are patterns (.NET regular expressions). All that are there have to fit. `Process` is the name of the program without `.exe`.
+- `ExcludeTitle`, `ExcludeProcess` and `ExcludeClass` block the rule when one of them fits.
+- **Name the program in every rule.** Any web page can choose its title. A rule with only a title gives the login to every page that calls itself like that.
+- Older rules with `Target` and `Type` still work.
+- A field with the name `AutoType` that holds only a sequence sets what is typed for this login where it has no rule.
 
-#### Step 3: Use Auto-Type
+### Words and keys
 
-1. Open the target application (e.g., Gmail login page in browser)
-2. Click on the username/password field
-3. Press your configured hotkey (default: `Ctrl+Shift+A`)
-4. Your credentials will be automatically typed!
+| In the sequence | Types |
+|---|---|
+| `{USERNAME}` `{PASSWORD}` `{TOTP}` | User name, password, one-time code |
+| `{NAME}` `{URL}` `{NOTES}` | Name, address and notes of the login |
+| `{FIELD:pin}` or `{CUSTOM:pin}` | The field "pin" of the login |
+| `{CLEARFIELD}` | Empties the field first |
+| `{NEXT}` | Nothing. The rest follows at the next press of the hotkey |
+| `{DELAY=1000}` or `{1000}` | A pause of 1000 milliseconds. From 0 to 5 only as `{DELAY=5}` |
+| `{TAB}` `{ENTER}` `{SPACE}` `{BACK}` `{DELETE}` `{INSERT}` `{ESCAPE}` | These keys |
+| `{UP}` `{DOWN}` `{LEFT}` `{RIGHT}` `{HOME}` `{END}` `{PGUP}` `{PGDOWN}` | These keys |
+| `{F1}` to `{F12}` `{CAPSLOCK}` `{NUMLOCK}` `{SCROLLLOCK}` `{PRINTSCREEN}` | These keys |
+| `{SHIFT}` `{CONTROL}` `{ALT}` `{LEFTWINDOWS}` `{RIGHTWINDOWS}` | These keys. `LEFT` and `RIGHT` can stand before `SHIFT`, `CONTROL` and `ALT` |
+| `{CONTROL:DOWN}a{CONTROL:UP}` | Keys held together |
+| `{ENTER:100}` | A key that is held for 100 milliseconds |
+| `{VK54}` | A key by its [number in Windows](https://learn.microsoft.com/windows/win32/inputdev/virtual-key-codes) |
+| `{LEFTCURLYBRACE}` `{RIGHTCURLYBRACE}` | `{` and `}` |
 
----
+Everything else is typed as it is. If a word is unknown, or the login has no such value, nothing is typed and a note says what is missing.
 
-## ⚙️ Configuration
+`{TOTP}` reads a secret or an `otpauth://totp/` address. The code is calculated directly before it is typed, and when only a few seconds are left, VaultHand waits for the next one. Codes of Steam are not supported.
 
-### Keyboard Sequences
+## At the clock
 
-Build custom sequences using these placeholders:
+A click on the icon opens and closes the window. A right click opens the menu.
 
-| Placeholder | Description | Example |
-|------------|-------------|---------|
-| `{USERNAME}` | Bitwarden username/email | `user@example.com` |
-| `{PASSWORD}` | Bitwarden password | `your-password` |
-| `{TOTP}` | Time-based OTP (if configured) | `123456` |
-| `{NAME}` | Entry name | `Gmail Account` |
-| `{URL}` | Entry URL | `https://gmail.com` |
-| `{NOTES}` | Entry notes | (your notes) |
-| `{CUSTOM:FieldName}` | Custom field value | Value of custom field |
-| `{TAB}` | Tab key | Moves to next field |
-| `{ENTER}` | Enter key | Submits form |
-| `{CONTROL:DOWN}a{CONTROL:UP}` | Keys held together, also with `SHIFT`, `ALT` and `LEFTWINDOWS` | Selects everything |
-| `{DELAY=1000}` or `{1000}` | Wait 1000 milliseconds | Pauses typing |
+![The menu at the clock](.github/images/tray-menu.png)
 
-Text arrives exactly as it is in Bitwarden, whatever your keyboard layout is. Characters that the layout of the window has are sent as ordinary keys, all others as Unicode characters, and so are letters while Caps Lock is on. A number in braces is a pause, but `{0}` to `{5}` type nothing and say what to write instead: older versions typed a value of the login for them. Write a pause that short as `{DELAY=5}`. A one-time code is calculated directly before it is typed. If a placeholder is not known, or the login has no such value, nothing is typed and a notification says what is missing. `{TOTP}` reads a secret or an `otpauth://totp/` address. Codes of Steam are not supported.
+The icon has a mark when something needs your attention. A message of Windows says it too: once for a fault that may pass, and once a day for one that stays.
 
-**Example Sequences:**
+## Updates
 
-```json
-// Simple login
-{
-   "Title": "^.*Login.*$",
-  "Sequence": "{USERNAME}{TAB}{PASSWORD}{ENTER}"
-}
+VaultHand looks for a new version once a day and says so. It loads and installs nothing before you click. You can turn the look off on the page **About and updates**.
 
-// Login with TOTP
-{
-   "Title": "^.*Two-Factor Authentication.*$",
-  "Sequence": "{TOTP}{ENTER}"
-}
+## Backups
 
-// Complex multi-step form
-{
-   "Title": "^.*Registration.*$",
-  "Sequence": "{CUSTOM:FirstName}{TAB}{CUSTOM:LastName}{TAB}{USERNAME}{TAB}{PASSWORD}{TAB}{PASSWORD}{ENTER}"
-}
+Up to version 1.4.1 VaultHand could back up the vault. This has been taken out. Bitwarden can do it itself: open your web vault, **Tools**, **Export vault**, and choose the encrypted format with a password of its own.
 
-// With delays for slow forms
-{
-   "Title": "^.*Slow Form.*$",
-  "Sequence": "{USERNAME}{DELAY=500}{TAB}{DELAY=500}{PASSWORD}{DELAY=1000}{ENTER}"
-}
-```
+Your backup files stay where they are. VaultHand never deletes them. Version [1.4.1](https://github.com/modarken/Bitwarden-PowerTools/releases/tag/v1.4.1) is the last one that can open them.
 
-### Window Targeting
+## What is saved, and how
 
-You can target windows in two ways:
+In `%LocalAppData%\Bitwarden-PowerTools`, for your Windows user only:
 
-- Legacy mode: `Target` with `Type`
-- Combined mode: any mix of `Title`, `Process`, `Class`, plus optional `ExcludeTitle`, `ExcludeProcess`, `ExcludeClass`
+- The vault key and the sign-in, protected by Windows (DPAPI) for your Windows account. Any program that runs under your account can ask Windows for them.
+- Which login belongs to which program, protected in the same way, without names, user names or passwords.
+- The hotkey and other settings, without protection. They have no secrets.
+- The logins themselves are only in memory. After a restart VaultHand gets them from the server again.
 
-Combined mode is the most precise option and is the recommended format for new rules.
+The files with the sign-in and the settings have a copy (`.bak`). One that cannot be read is kept with `.unreadable-` and the date in its name. If you put back an older settings file by hand, delete its `.bak` and `.next` beside it, because the newest one counts. **Sign out** on the page Account removes the vault key, the sign-in, the API key and such unreadable files. The server address, the email, the hotkey and the remembered programs stay.
 
-### System Tray Status
+## Your own server
 
-The tray icon is the app's control surface while it is running in the background.
+VaultHand checks the certificate of your server with Windows. If Windows does not trust it, for example because you made it yourself, VaultHand sends nothing and asks on the page **Account**. After a Yes it accepts exactly this certificate for exactly this server.
 
-- Left-click the tray icon to show or hide the main window.
-- Right-click the tray icon to see the current Auto-Type status.
-- Use **Sync Now** to refresh vault data without opening the main window.
-- Use the tray status lines to check the last successful sync, last backup, and the last tray-reported issue.
-- When the app cannot sign in or sync, **Last issue** and the **Authorization State** section in Settings give the reason in one sentence.
+If Windows trusted your server before, VaultHand refuses another certificate and tries again. If you changed it yourself, choose **Forget** beside the certificate and sign in again.
 
-#### 1. Title (Recommended)
+VaultHand also asks before it uses an address with `http`, and when the server wants a weaker protection of your master password than before. More in [@docs/SSL-Certificate-Configuration.md](@docs/SSL-Certificate-Configuration.md).
 
-Matches the window title using regex:
+## When something does not work
 
-```json
-{
-  "Target": "^.*Notepad.*$",
-  "Type": "Title"
-}
-```
+| What you see | What to do |
+|---|---|
+| Nothing happens after the hotkey | Open the window. Home says whether the hotkey is on and whether another program uses it |
+| A character like ą appears | On some keyboards Ctrl + Alt + A types one. Choose another hotkey |
+| "The server refuses the sign-in" | Choose **Sign in again**. Copy the API key again from the web vault |
+| "The server cannot be reached" | Nothing. The logins still work, and VaultHand tries again by itself |
+| A login is not in the list | It belongs to an organization, is in the trash or the archive, or was added a moment ago: choose **Get logins now** |
+| Only a part was typed | A key was pressed or another window came to the front. Empty the fields and press the hotkey again |
+| A rule is not used | The page **Rules** shows the ones that cannot be read, and why |
 
-**Common Patterns:**
-- `^.*Chrome.*$` - Any window with "Chrome" in the title
-- `^Login - ` - Windows starting with "Login - "
-- `Gmail.*Mozilla Firefox$` - Gmail tab in Firefox
+Something else? [Open an issue](https://github.com/modarken/Bitwarden-PowerTools/issues). Please never put passwords, your server address or the contents of your settings into it.
 
-#### 2. Process Name
+## Build it yourself
 
-Matches the executable name:
-
-```json
-{
-  "Target": "chrome.exe",
-  "Type": "Process"
-}
-```
-
-#### 3. Window Class
-
-Matches the window class (advanced):
-
-```json
-{
-  "Target": "Chrome_WidgetWin_1",
-  "Type": "Class"
-}
-```
-
-#### 4. Combined Targeting
-
-Match multiple window properties at once. Every include rule must match, and any exclude rule will block the match.
-
-```json
-{
-   "Title": "^.*Gmail.*$",
-   "Process": "^chrome$",
-   "ExcludeTitle": ".*Incognito.*",
-   "Sequence": "{USERNAME}{TAB}{PASSWORD}{ENTER}"
-}
-```
-
-This is useful when a title match alone is too broad.
-
-![Target Composer](.github/images/target-composer.png)
-
----
-
-## 🛡️ Security Considerations
-
-### Credential Storage
-
-- ✅ API credentials are encrypted using **Windows DPAPI**
-- ✅ Scheduled backup passwords are encrypted using **Windows DPAPI**
-- ✅ Settings stored in `%LocalAppData%\Bitwarden-PowerTools`, each with a copy (`.bak`) of the same content. The newest version counts; while one of the two is in use by another program, it waits in `.next`. If a file cannot be read, the copy is used, and the unreadable file is kept as `.unreadable-` with the date. You can delete it; **Clear Stored Authorization** deletes the ones that can hold a sign-in.
-- ✅ **Clear Stored Authorization** removes the vault key, the sign-in and the API key. The server address, the email, the hotkey, the password for scheduled backups and the backup files stay
-- ✅ Master password is treated as one-time input and is not stored
-- ✅ Sensitive stored values are protected per Windows user profile
-- ✅ Protected by your Windows user account
-
-### Self-Hosted Bitwarden Servers
-
-The app checks the certificate of your server with Windows. If Windows trusts it, you are not asked anything.
-
-If Windows does not trust it, for example because it is self-signed, the app sends nothing and asks in **Settings**. It shows who the certificate was issued to and by, its dates and its fingerprint. After a **Yes** it accepts exactly this certificate for exactly this server. Another certificate later brings the question back. If Windows trusted your server before, the app does not ask: it refuses another certificate and tries again. If you changed the certificate yourself, use **Clear Stored Authorization** and sign in again.
-
-The app asks as well before it uses a server address with `http` for the first time, and when the server wants a weaker key setting (KDF iterations) than before. It never uses fewer than 5,000 PBKDF2 iterations, the limit of Bitwarden's own clients.
-
-For more details, see [@docs/SSL-Certificate-Configuration.md](@docs/SSL-Certificate-Configuration.md).
-
-### Elevation Detection
-
-The application runs **without administrator privileges** by default. 
-
-When it detects a protected window that requires elevation (e.g., RDP credential dialog, UAC prompt, Windows Security), it displays a warning banner:
-
-Click **Restart as Administrator** to enable auto-type for these protected windows.
-
----
-
-## 🔧 Advanced Features
-
-### Scheduled Vault Backups
-
-Configure automatic encrypted backups of your Bitwarden vault:
-
-1. Open **Settings** → **Backup**
-2. Enable **Scheduled Backups**
-3. Set backup frequency and location
-4. Choose a backup password
-5. Backups are encrypted with AES-256-GCM
-
-The scheduled backup password is stored locally using Windows DPAPI protection.
-
-Backups can be verified or decrypted for manual recovery.
-This app does not perform an in-place vault restore from backup files.
-You can also export the current vault as plaintext JSON from the tray menu when you explicitly need a decrypted export.
-
-### Multiple Auto-Type Configurations
-
-You can add multiple `AutoType:Custom` fields to a single Bitwarden entry for different windows:
-
-```json
-// Custom Field 1: AutoType:Custom
-{
-   "Title": "^.*Login Page.*$",
-  "Sequence": "{USERNAME}{TAB}{PASSWORD}{ENTER}"
-}
-
-// Custom Field 2: AutoType:Custom2
-{
-   "Title": "^.*Admin Panel.*$",
-  "Sequence": "{CUSTOM:AdminUser}{TAB}{PASSWORD}{ENTER}"
-}
-```
-
----
-
----
-
-## ❓ Troubleshooting
-
-### Auto-Type Not Working
-
-**Problem**: Nothing happens when I press the hotkey.
-
-**Solutions:**
-1. ✅ Check that auto-type is enabled:
-   - Right-click tray icon → **Toggle Auto-Type** (should show checkmark)
-2. ✅ Verify the hotkey isn't conflicting:
-   - Try changing to a different hotkey in Settings
-3. ✅ Check window targeting:
-   - Right-click tray icon → **Current Window Info** to see window title
-   - Verify your regex pattern matches
-4. ✅ Test the regex pattern:
-   - Use [regex101.com](https://regex101.com/) to test your pattern
-   - Make sure to use `.NET (C#)` flavor
-
-**Problem**: A rule is in Bitwarden, but the login is not in the list of the app.
-
-- The line below the list says when entries could not be read or rules are not valid.
-- Entries that belong to an organization cannot be read yet.
-- Entries in the trash and in the archive are left out.
-
-**Problem**: A message says that nothing, or only a part, was typed.
-
-The app types into the window that was in front when you pressed the hotkey, and into no other. It stops for good when:
-- another window comes to the front, also a dialog of the same program, or the window closes
-- you press a key or a mouse button while it types
-- the hotkey is still held down after two seconds
-- the window title changes before the first key
-
-Clear what was typed and press the hotkey again.
-
-**Problem**: Auto-type works for most windows but not RDP/UAC prompts.
-
-**Solution:**
-- These are **protected windows** that require elevation
-- Click **Restart as Administrator** when the yellow warning banner appears
-- Or: Right-click the app in Start Menu → **Run as Administrator**
-
-### Connection Issues
-
-**Problem**: "Failed to connect to Bitwarden server"
-
-**Solutions:**
-1. ✅ Verify the server URL is correct:
-   - Cloud: Must be `https://vault.bitwarden.com`
-   - Self-hosted: Check with your administrator
-2. ✅ Re-authorize from the **Authorization State** section:
-   - Re-enter your master password
-   - Re-copy Client ID and Client Secret from web vault if you use API key authorization
-   - Make sure there are no extra spaces
-3. ✅ Test network connectivity:
-   - Open the Bitwarden web vault in a browser
-   - Check firewall/antivirus isn't blocking the app
-4. ✅ For self-hosted servers:
-   - If the server certificate is not trusted by Windows, answer the question in **Settings**
-   - Check that the server is reachable from your network
-5. ✅ If the app reports re-authorization is required:
-   - This happens after you change the server address or the email
-   - Complete the authorization flow again before syncing
-
-**Problem**: The app says "Sign-in stopped" or "Not connected, trying again"
-
-- **Not connected, trying again**: the fault may pass, for example no network or a busy server. The app tries again by itself, with pauses that grow from 5 seconds to 15 minutes, or as long as the server asks for.
-- **Sign-in stopped**: the app needs your answer in **Settings**, or the server refused the sign-in for a reason that does not go away by itself, such as a changed password or a withdrawn API key. The app stops asking until you choose **Sync Now**, save the settings, authorize the device again, or restart the app.
-
-**Accounts that the app cannot read**
-
-- Accounts with Bitwarden's newer "V2" encryption
-- Accounts that use Argon2id instead of PBKDF2 as the key setting
-
-The app tells the server its own version number, as current servers require (Vaultwarden 1.38.0 and later). The server uses it to refuse an account that the app could not decrypt.
-
-### Update Errors
-
-**Problem**: Updates fail or show errors
-
-**Solutions:**
-- ✅ The app does not check for updates by itself: right-click the tray icon and choose **Check for Updates...**
-- ✅ Updates are delivered via GitHub Releases
-- ✅ Ensure you have internet connectivity
-- ✅ Run the app from the **installed location**, not the build folder
-- ✅ Check that GitHub isn't blocked by your firewall
-
-### Application Won't Start
-
-**Problem**: Application crashes or doesn't appear in system tray
-
-**Solutions:**
-1. ✅ Check Windows Event Viewer for errors:
-   - Open Event Viewer → **Windows Logs** → **Application**
-   - Look for errors from "Bitwarden.AutoType"
-2. ✅ Reinstall the application:
-   - Uninstall via Windows Settings
-   - Download latest installer
-   - Install fresh
-3. ✅ Check logs:
-   - Open `%LocalAppData%\Bitwarden-PowerTools\logs`
-   - Review log files for error messages
-
----
-
-## 🏗️ Building from Source
-
-Want to compile the application yourself? See our detailed guide:
+You need the .NET 11 SDK on Windows.
 
 ```powershell
-# Clone the repository
 git clone https://github.com/modarken/Bitwarden-PowerTools.git
 cd Bitwarden-PowerTools
-
-# Restore dependencies
-dotnet restore
-
-# Build
 dotnet build
+dotnet test
 ```
 
-For complete build instructions, including release packaging for maintainers, see [@docs/Building-and-Releasing.md](@docs/Building-and-Releasing.md).
+Releases are described in [@docs/Building-and-Releasing.md](@docs/Building-and-Releasing.md), and how to help in [CONTRIBUTING.md](CONTRIBUTING.md).
 
----
+## License
 
-## 🤝 Contributing
+[MIT](LICENSE). The software comes without any warranty.
 
-Contributions are welcome! Here's how you can help:
-
-- 🐛 **Report Bugs**: Open an issue with detailed steps to reproduce
-- 💡 **Request Features**: Share your ideas for improvements
-- 📝 **Improve Documentation**: Fix typos, add examples, clarify instructions
-- 💻 **Submit Code**: Fork, make changes, and open a pull request
-
-Please ensure your contributions:
-- Follow existing code style and patterns
-- Include appropriate error handling
-- Add comments for complex logic
-- Don't introduce new dependencies without discussion
-
----
-
-## 📄 License
-
-This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details.
-
-**TL;DR**: You can use, modify, and distribute this software freely, even for commercial purposes, as long as you include the original copyright notice.
-
----
-
-## 🙏 Acknowledgments
-
-This project builds on excellent work from:
-
-- [**Bitwarden**](https://bitwarden.com/) - Open source password manager
-- [**Velopack**](https://github.com/velopack/velopack) - Modern application installer and updater
-- [**MahApps.Metro**](https://mahapps.com/) - Beautiful WPF UI framework
-- [**CommunityToolkit.Mvvm**](https://github.com/CommunityToolkit/dotnet) - MVVM helpers
-
----
-
-## ⚠️ Disclaimer
-
-This is an **unofficial third-party tool** and is **not affiliated with or endorsed by Bitwarden, Inc.**
-
-The developers of this tool:
-- Have no access to your Bitwarden credentials
-- Provide this software "as is" without warranty
-- Are not responsible for any data loss or security issues
-- Recommend backing up your vault regularly
-
-**Use at your own risk.**
-
----
-
-## 💰 Supporting This Project
-
-This project is **free and open source**. If you find it useful, consider:
-
-- ⭐ **Star this repository** - Helps others discover the project
-- 🐛 **Report bugs** - Help improve quality for everyone
-- 💬 **Share with friends** - Spread the word
-- 📖 **Improve documentation** - Make it easier for newcomers
-<!-- TODO: Add sponsor link when GitHub Sponsors is set up: - 💰 **[Sponsor development](https://github.com/sponsors/modarken)** - Support future features -->
-
-### Planned Premium Features
-
-Future development may include optional paid features:
-- ☁️ Cloud sync for auto-type configurations across devices
-- 👥 Team management with shared auto-type policies
-- 🏢 Enterprise Active Directory integration
-- 📊 Audit logging and compliance reporting
-- 🎫 Priority support
-
-The core auto-type functionality will **always remain free and open source** under the MIT license.
-
----
-
-## 📞 Support & Community
-
-Need help or want to discuss the project?
-
-- 📖 **Documentation**: You're reading it! Check [@docs/README.md](@docs/README.md) for maintainer and technical docs
-- 🐛 **Bug Reports**: [Open an issue](https://github.com/modarken/Bitwarden-PowerTools/issues)
-- 💡 **Feature Requests**: [Start a discussion](https://github.com/modarken/Bitwarden-PowerTools/discussions)
-- 💬 **Questions**: Check [existing discussions](https://github.com/modarken/Bitwarden-PowerTools/discussions)
-
----
-
-**Made with ❤️ for the Bitwarden community**
+Thanks to [Bitwarden](https://bitwarden.com/), [Vaultwarden](https://github.com/dani-garcia/vaultwarden), [Velopack](https://github.com/velopack/velopack) and the [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet).
