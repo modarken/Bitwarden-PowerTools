@@ -1,142 +1,86 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Bitwarden.AutoType.Desktop.Windows;
 using Bitwarden.Core.Models;
 
 namespace Bitwarden.AutoType.Desktop.Helpers;
 
-public class BitwardenKeystrokeSequence : SpecialKeystrokeSequence
+/// <summary>The sequence of a rule, filled with the values of one login.</summary>
+/// <param name="decryptor">Returns null for a value that cannot be read.</param>
+public sealed class BitwardenKeystrokeSequence(
+    string sequence,
+    IKeystrokeConfiguration? configuration,
+    Cipher cipher,
+    Func<string, string?> decryptor) : IKeystrokeProvider
 {
-    private readonly Regex _keyRegEx = new(@"{.*?}", RegexOptions.Compiled);
+    public IKeystrokeConfiguration Configuration { get; } = configuration ?? new DefaultKeystrokeConfiguration();
 
-    public enum BitwardenPlaceholders
+    public IEnumerable<EmulatedKeystroke> Provide() => [.. SequenceParser.Parse(sequence).SelectMany(Provide)];
+
+    private IEnumerable<EmulatedKeystroke> Provide(SequencePart part)
     {
-        NAME,
-        USERNAME,
-        PASSWORD,
-        URL,
-        NOTES,
-        TOTP
+        return part switch
+        {
+            SequencePart.Text text => KeystrokeSequence.FromText(text.Value),
+            SequencePart.Key key => [key.Keystroke],
+            SequencePart.Pause pause => [new EmulatedKeystroke { Delay = pause.Time }],
+            SequencePart.Login login => KeystrokeSequence.FromText(GetValue(login.Value)),
+            SequencePart.Field field => KeystrokeSequence.FromText(GetField(field.Name)),
+            SequencePart.Unknown unknown => throw new SequenceException($"the rule has {unknown.Token}, which AutoType does not know"),
+            _ => throw new InvalidOperationException(),
+        };
     }
 
-    private readonly Cipher _cipher;
-    private readonly Func<string, string?> _decryptor;
-
-    public BitwardenKeystrokeSequence(string sequence, IKeystrokeConfiguration? configuration, Cipher cipher, Func<string, string?> decryptor) : base(sequence, configuration)
+    private string GetValue(LoginValue value)
     {
-        _cipher = cipher;
-        _decryptor = decryptor;
+        var (what, cipherText) = value switch
+        {
+            LoginValue.Name => ("name", cipher.Name),
+            LoginValue.UserName => ("username", cipher.Login?.Username),
+            LoginValue.Password => ("password", cipher.Login?.Password),
+            LoginValue.Url => ("address", cipher.Login?.Uri ?? cipher.Login?.Uris?.FirstOrDefault()?.Uri),
+            LoginValue.Notes => ("notes", cipher.Notes),
+            LoginValue.OneTimeCode => ("one-time code", cipher.Login?.Totp),
+            _ => throw new ArgumentOutOfRangeException(nameof(value)),
+        };
+
+        var text = Read(what, cipherText);
+        return value == LoginValue.OneTimeCode ? GetOneTimeCode(text) : text;
     }
 
-    private IEnumerable<EmulatedKeystroke>? ProcessRegExSequence(string sequence)
+    private string GetField(string name)
     {
-        var keyword = sequence[1..^1].ToLower();
+        var field = cipher.Fields?.FirstOrDefault(f => f.Name is not null
+            && string.Equals(decryptor(f.Name), name, StringComparison.InvariantCultureIgnoreCase));
 
-        if (keyword.StartsWith("FIELD:", StringComparison.InvariantCultureIgnoreCase)
-            || keyword.StartsWith("CUSTOM:", StringComparison.InvariantCultureIgnoreCase))
-        {
-            var fieldName = keyword[(keyword.IndexOf(':') + 1)..];
-
-            var field = _cipher
-                .Fields?
-                .Where(f => f.Name is not null)
-                .Select(f => new { Name = _decryptor(f.Name!), f.Value })
-                .FirstOrDefault(a => a.Name!.Equals(fieldName, StringComparison.InvariantCultureIgnoreCase));
-
-            if (field is null || field.Value is null) return null;
-            var plainText = _decryptor(field.Value);
-            if (plainText is string)
-            {
-                var plainTextSequence = new KeystrokeSequence(plainText, Configuration);
-                return plainTextSequence.Provide();
-            }
-        }
-        else if (Enum.TryParse(keyword, true, out BitwardenPlaceholders placeHolder))
-        {
-            var cipherText = placeHolder switch
-            {
-                BitwardenPlaceholders.NAME => _cipher.Name,
-                BitwardenPlaceholders.USERNAME => _cipher.Login?.Username,
-                BitwardenPlaceholders.PASSWORD => _cipher.Login?.Password,
-                BitwardenPlaceholders.URL => _cipher.Login?.Uri,
-                BitwardenPlaceholders.NOTES => _cipher.Notes,
-                BitwardenPlaceholders.TOTP => _cipher.Login?.Totp,
-                _ => throw new ArgumentOutOfRangeException(nameof(placeHolder), placeHolder, null),
-            };
-
-            if (cipherText is string)
-            {
-                if (placeHolder.Equals(BitwardenPlaceholders.TOTP))
-                {
-                    var totpSeed = _decryptor(cipherText);
-                    if (totpSeed is string)
-                    {
-                        string totpCode = TotpHelper.GenerateTotpCode(totpSeed, DateTime.UtcNow);
-
-                        var totpSequence = new KeystrokeSequence(totpCode, Configuration);
-                        return totpSequence.Provide();
-                    }
-                    return null;
-                }
-
-                var plainText = _decryptor(cipherText);
-                if (plainText is string)
-                {
-                    var plainTextSequence = new KeystrokeSequence(plainText, Configuration);
-
-                    return plainTextSequence.Provide();
-                }
-            }
-        }
-
-        return null;
+        return Read($"field \"{name}\"", field?.Value);
     }
 
-    protected override IEnumerable<EmulatedKeystroke> Process(string keystrokes, string sequence)
+    private string Read(string what, string? cipherText)
     {
-        var matches = _keyRegEx.Matches(sequence).ToArray();
-        var splits = _keyRegEx.Split(sequence);
-        var chunks = new List<string>();
-
-        int matchIndex = 0;
-        foreach (var item in splits)
+        if (string.IsNullOrEmpty(cipherText))
         {
-            chunks.Add(item);
-
-            if (matchIndex < matches.Length)
-            {
-                chunks.Add(matches[matchIndex].Value);
-            }
-
-            matchIndex++;
+            throw new SequenceException($"the login has no {what}");
         }
 
-        var processedChunks = new List<IEnumerable<EmulatedKeystroke>>();
-
-        foreach (var item in chunks)
+        return decryptor(cipherText) switch
         {
-            if (string.IsNullOrEmpty(item)) continue;
+            null => throw new SequenceException($"the {what} of the login could not be read"),
+            "" => throw new SequenceException($"the login has no {what}"),
+            var text => text,
+        };
+    }
 
-            if (_keyRegEx.IsMatch(item))
-            {
-                var processed = ProcessRegExSequence(item);
-                if (processed != null)
-                {
-                    processedChunks.Add(processed);
-                }
-                else
-                {
-                    processedChunks.Add(base.Process(item, item));
-                }
-            }
-            else
-            {
-                processedChunks.Add(base.Process(item, item));
-            }
+    private static string GetOneTimeCode(string secret)
+    {
+        try
+        {
+            return TotpHelper.GenerateTotpCode(secret, DateTime.UtcNow);
         }
-
-        return processedChunks.SelectMany(i => i).ToArray();
+        catch (NotSupportedException e)
+        {
+            throw new SequenceException(e.Message);
+        }
     }
 }

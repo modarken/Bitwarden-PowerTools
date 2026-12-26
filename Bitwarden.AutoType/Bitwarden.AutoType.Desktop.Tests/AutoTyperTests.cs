@@ -1,5 +1,7 @@
+using Bitwarden.AutoType.Desktop.Helpers;
 using Bitwarden.AutoType.Desktop.Windows;
 using Bitwarden.AutoType.Desktop.Windows.Native;
+using Bitwarden.Core.Models;
 using Xunit;
 
 namespace Bitwarden.AutoType.Desktop.Tests;
@@ -19,7 +21,7 @@ public class AutoTyperTests
     private static readonly EmulatedKeystroke[] Sequence =
     [
         new() { VirtualKey = 0x41 },
-        new() { VirtualKey = 0x42, KeyModifierFlags = 1 },
+        new() { VirtualKey = 0x42, WithShift = true },
         new() { VirtualKey = 0x09 },
         new() { VirtualKey = Shift, DirectionType = EmulatedKeystrokeTypes.Down },
         new() { VirtualKey = 0x43 },
@@ -226,6 +228,18 @@ public class AutoTyperTests
         await _typer.TypeAsync(Wanted, "title", new Keystrokes([Sequence[3], Sequence[4]]));
 
         Assert.Empty(_desktop.Held);
+    }
+
+    [Fact]
+    public async Task RuleThatCannotBeUsedTypesNothingAndSaysWhy()
+    {
+        var sequence = new BitwardenKeystrokeSequence("ab{PASSWORD}", null, new Cipher(), value => value);
+
+        var result = await _typer.TypeAsync(Wanted, "title", sequence);
+
+        Assert.Equal((TypingEnd.RuleNotUsable, false), (result.End, result.HasTyped));
+        Assert.Equal("Nothing was typed, because the login has no password.", result.Message);
+        Assert.Empty(_desktop.Downs);
     }
 
     [Fact]

@@ -17,10 +17,12 @@ public enum TypingEnd
     TitleChanged,
     KeyStillHeld,
     UserInput,
+    RuleNotUsable,
 }
 
 /// <param name="HasTyped">True when at least one key was sent.</param>
-public readonly record struct TypingResult(TypingEnd End, bool HasTyped)
+/// <param name="RuleProblem">What is wrong with the rule. It can name a placeholder, so it may be shown but not logged.</param>
+public readonly record struct TypingResult(TypingEnd End, bool HasTyped, string? RuleProblem = null)
 {
     /// <summary>One sentence for the user, or null when everything was typed.</summary>
     public string? Message
@@ -36,6 +38,7 @@ public readonly record struct TypingResult(TypingEnd End, bool HasTyped)
                 TypingEnd.TitleChanged => "the title of the window changed",
                 TypingEnd.KeyStillHeld => "a key or mouse button was still held down",
                 TypingEnd.UserInput => "you pressed a key or a mouse button",
+                TypingEnd.RuleNotUsable => RuleProblem ?? "the rule cannot be used",
                 _ => throw new InvalidOperationException(),
             };
 
@@ -93,7 +96,15 @@ public sealed class AutoTyper(ITypingDesktop desktop)
     public async Task<TypingResult> TypeAsync(TargetWindow target, string title, IKeystrokeProvider keystrokes)
     {
         // Everything is worked out before the first key.
-        var items = keystrokes.Provide().ToArray();
+        EmulatedKeystroke[] items;
+        try
+        {
+            items = [.. keystrokes.Provide()];
+        }
+        catch (SequenceException e)
+        {
+            return new TypingResult(TypingEnd.RuleNotUsable, HasTyped: false, e.Message);
+        }
 
         if (await PrepareAsync(target, title).ConfigureAwait(false) is { } problem)
         {
@@ -169,7 +180,7 @@ public sealed class AutoTyper(ITypingDesktop desktop)
             var item = items[i];
             if (item.VirtualKey is byte key)
             {
-                var addShift = item.IsShiftModifier && !keys.IsShiftHeld;
+                var addShift = item.WithShift && !keys.IsShiftHeld;
                 if (addShift)
                 {
                     keys.Press((byte)VirtualKeys.Shift);
